@@ -1,6 +1,6 @@
-# Norma: Key Prototype Features (4-Week Scope)
+# Nexus: Key Prototype Features (4-Week Scope)
 
-This document outlines the essential features for the **Norma** prototype, batched logically for a 4-week development cycle by a team of 5.
+This document outlines the essential features for the **Nexus** prototype, batched logically for a 4-week development cycle by a team of 5.
 
 ---
 
