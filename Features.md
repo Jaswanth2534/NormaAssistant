@@ -9,8 +9,8 @@ This tech stack combines the robust relational data integrity of PostgreSQL with
   A flexible and powerful environment to build an independent RESTful API layer, handle backend business logic, and process third-party integrations.
 - **Database**: **PostgreSQL**
   A robust open-source relational database precisely suited for managing the complex data relationships between users, contacts, and disparate interaction logs.
-- **Database ORM**: **Prisma (or Drizzle ORM)**
-  To interact with PostgreSQL in a strictly type-safe manner, generating migrations effortlessly and keeping database queries clean, highly readable, and maintainable.
+- **Database Connection**: **Postgres.js (Direct Connection)**
+  Instead of an ORM, use `postgres.js` to connect directly to the database via standard connection strings (e.g., Supabase Postgres URL). This skips the ORM layer entirely, giving you precise, raw control over SQL queries and taking direct advantage of native Postgres capabilities.
 - **Search & AI Embeddings**: **PostgreSQL with `pgvector`**
   Instead of basic full-text search, `pgvector` allows you to natively store and query AI embeddings of your interaction logs directly inside Postgres. This upgrades your "Natural Language Search" to true semantic search without needing a separate vector database.
 - **Styling & UI**: **Tailwind CSS + shadcn/ui**
