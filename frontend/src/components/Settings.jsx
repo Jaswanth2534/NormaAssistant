@@ -1,95 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { supabase } from '../supabaseClient';
+import React from 'react';
 import { Link2, Loader2 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 
 export default function Settings({ session }) {
-  const [loading, setLoading] = useState({});
-  const [identities, setIdentities] = useState([]);
-
-  useEffect(() => {
-    fetchIdentities();
-    
-    // Subscribe to auth changes to refresh identities when linked/unlinked
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      fetchIdentities();
-    });
-    
-    return () => {
-      authListener?.subscription?.unsubscribe();
-    };
-  }, [session]);
-
-  const fetchIdentities = async () => {
-    const { data } = await supabase.auth.getUser();
-    if (data?.user?.identities) {
-      console.log('Fetched identities:', data.user.identities);
-      console.log('Found identity providers:', data.user.identities.map(i => i.provider));
-      setIdentities(data.user.identities);
-    }
-  };
-
-  const handleLink = async (provider) => {
-    setLoading(prev => ({ ...prev, [provider]: true }));
-    try {
-      const options = {
-        redirectTo: window.location.origin + '/dashboard'
-      };
-
-      // Explicitly add scopes for Azure to ensure email is returned
-      if (provider === 'azure') {
-        options.scopes = 'openid profile email User.Read';
-      }
-
-      const { error } = await supabase.auth.linkIdentity({
-        provider: provider,
-        options
-      });
-      if (error) throw error;
-      // Triggers browser redirect to OAuth provider
-    } catch (error) {
-      alert(`Error linking ${provider}: ${error.message}`);
-    } finally {
-      setLoading(prev => ({ ...prev, [provider]: false }));
-    }
-  };
-
-  const handleUnlink = async (provider) => {
-    setLoading(prev => ({ ...prev, [provider]: true }));
-    try {
-      const identity = identities.find(id => id.provider === provider);
-      if (!identity) return;
-
-      const { error } = await supabase.auth.unlinkIdentity(identity);
-      if (error) throw error;
-      
-      // Notify Express Backend to remove synced files & events
-      try {
-        await fetch('http://localhost:5000/api/sync/remove', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.access_token}`
-          },
-          body: JSON.stringify({ provider })
-        });
-      } catch (err) {
-        console.warn('Backend sync removal failed. Is backend running?', err);
-      }
-
-      await fetchIdentities();
-    } catch (error) {
-      alert(`Error unlinking ${provider}: ${error.message}`);
-    } finally {
-      setLoading(prev => ({ ...prev, [provider]: false }));
-    }
-  };
-
-  const isLinked = (provider) => {
-    if (provider === 'azure') {
-      return identities.some(id => id.provider === 'azure' || id.provider === 'microsoft' || id.provider === 'azuread');
-    }
-    return identities.some(id => id.provider === provider);
-  };
+  const { 
+    loading, 
+    isLinked, 
+    handleLinkIdentity, 
+    handleUnlinkIdentity 
+  } = useAuth(session);
 
   return (
     <div className="settings-section fade-in">
@@ -118,7 +37,7 @@ export default function Settings({ session }) {
             {isLinked('google') ? (
               <button 
                 className="btn btn-secondary" 
-                onClick={() => handleUnlink('google')}
+                onClick={() => handleUnlinkIdentity('google')}
                 disabled={loading['google']}
               >
                 {loading['google'] ? <Loader2 size={16} className="spin" /> : 'Unlink Account'}
@@ -127,7 +46,7 @@ export default function Settings({ session }) {
               <button 
                 className="btn btn-secondary" 
                 style={{ background: '#21262d' }}
-                onClick={() => handleLink('google')}
+                onClick={() => handleLinkIdentity('google')}
                 disabled={loading['google']}
               >
                 <Link2 size={16} /> {loading['google'] ? 'Redirecting...' : 'Link Google Account'}
@@ -161,7 +80,7 @@ export default function Settings({ session }) {
             {isLinked('azure') ? (
               <button 
                 className="btn btn-secondary" 
-                onClick={() => handleUnlink('azure')}
+                onClick={() => handleUnlinkIdentity('azure')}
                 disabled={loading['azure']}
               >
                 {loading['azure'] ? <Loader2 size={16} className="spin" />  : 'Unlink Account'}
@@ -170,7 +89,7 @@ export default function Settings({ session }) {
               <button 
                 className="btn btn-secondary" 
                 style={{ background: '#21262d' }}
-                onClick={() => handleLink('azure')}
+                onClick={() => handleLinkIdentity('azure')}
                 disabled={loading['azure']}
               >
                 <Link2 size={16} /> {loading['azure'] ? 'Redirecting...' : 'Link Outlook Account'}

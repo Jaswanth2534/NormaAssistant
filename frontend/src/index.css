@@ -180,6 +180,32 @@ body {
   text-decoration: underline;
 }
 
+.input-icon {
+  position: absolute;
+  left: 10px;
+  top: 12px;
+  color: #8b949e;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #8b949e;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  transition: color 0.2s ease;
+}
+
+.password-toggle-btn:hover {
+  color: #f0f6fc;
+}
+
 .policy-group {
   margin-bottom: 1.2rem;
 }

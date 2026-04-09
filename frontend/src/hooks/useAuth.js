@@ -1,0 +1,152 @@
+import { useState, useEffect } from 'react';
+import { supabase } from '../supabaseClient';
+import { authStrategyFactory } from '../utils/AuthStrategies';
+
+/**
+ * useAuth hook (Pattern: Controller / Pure Fabrication)
+ * Centralizes authentication and identity management logic.
+ */
+export function useAuth(session) {
+  const [loading, setLoading] = useState({});
+  const [identities, setIdentities] = useState([]);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  useEffect(() => {
+    if (session) {
+      fetchIdentities();
+      
+      const { data: authListener } = supabase.auth.onAuthStateChange(() => {
+        fetchIdentities();
+      });
+      
+      return () => {
+        authListener?.subscription?.unsubscribe();
+      };
+    }
+  }, [session]);
+
+  const fetchIdentities = async () => {
+    const { data } = await supabase.auth.getUser();
+    if (data?.user?.identities) {
+      setIdentities(data.user.identities);
+    }
+  };
+
+  const upsertUserToDB = async (user, displayName) => {
+    try {
+      await fetch('http://localhost:5000/api/users/upsert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          supabase_id: user.id,
+          email: user.email,
+          name: displayName || user.user_metadata?.full_name || null,
+        }),
+      });
+    } catch (err) {
+      console.warn('User upsert to DB failed:', err);
+    }
+  };
+
+  const handleSignIn = async (email, password) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      await upsertUserToDB(data.user);
+    } catch (error) {
+      setErrorMsg(error.message);
+      throw error;
+    }
+  };
+
+  const handleSignUp = async (email, password, name, policyAccepted) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      if (!policyAccepted) throw new Error('You must accept the privacy policy');
+      
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: name } }
+      });
+      
+      if (error) throw error;
+      if (data.user) await upsertUserToDB(data.user, name);
+      setSuccessMsg('Check your email for the confirmation link!');
+    } catch (error) {
+      setErrorMsg(error.message);
+      throw error;
+    }
+  };
+
+  const handleLinkIdentity = async (provider) => {
+    setLoading(prev => ({ ...prev, [provider]: true }));
+    try {
+      const strategy = authStrategyFactory.getStrategy(provider);
+      const { error } = await supabase.auth.linkIdentity({
+        provider,
+        options: strategy.getOptions()
+      });
+      if (error) throw error;
+    } catch (error) {
+      alert(`Error linking ${provider}: ${error.message}`);
+    } finally {
+      setLoading(prev => ({ ...prev, [provider]: false }));
+    }
+  };
+
+  const handleUnlinkIdentity = async (provider) => {
+    setLoading(prev => ({ ...prev, [provider]: true }));
+    try {
+      const identity = identities.find(id => id.provider === provider);
+      if (!identity) return;
+
+      const { error } = await supabase.auth.unlinkIdentity(identity);
+      if (error) throw error;
+      
+      try {
+        await fetch('http://localhost:5000/api/sync/remove', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({ provider })
+        });
+      } catch (err) {
+        console.warn('Backend sync removal failed:', err);
+      }
+
+      await fetchIdentities();
+    } catch (error) {
+      alert(`Error unlinking ${provider}: ${error.message}`);
+    } finally {
+      setLoading(prev => ({ ...prev, [provider]: false }));
+    }
+  };
+
+  const isLinked = (provider) => {
+    if (provider === 'azure') {
+      return identities.some(id => ['azure', 'microsoft', 'azuread'].includes(id.provider));
+    }
+    return identities.some(id => id.provider === provider);
+  };
+
+  return {
+    loading,
+    identities,
+    errorMsg,
+    successMsg,
+    isLinked,
+    handleSignIn,
+    handleSignUp,
+    handleLinkIdentity,
+    handleUnlinkIdentity,
+    setErrorMsg,
+    setSuccessMsg,
+  };
+}

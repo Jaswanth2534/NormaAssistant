@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { supabase } from '../supabaseClient';
 import { Mail, Lock, Loader2, User, Eye, EyeOff } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 
 export default function Auth() {
-  const [loading, setLoading] = useState(false);
+  const { 
+    handleSignIn, 
+    handleSignUp, 
+    loading, 
+    errorMsg, 
+    successMsg, 
+    setErrorMsg, 
+    setSuccessMsg 
+  } = useAuth();
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -12,61 +21,17 @@ export default function Auth() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
 
-  const upsertUser = async (user, displayName) => {
-    try {
-      await fetch('http://localhost:5000/api/users/upsert', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          supabase_id: user.id,
-          email: user.email,
-          name: displayName || user.user_metadata?.full_name || null,
-        }),
-      });
-    } catch (err) {
-      console.warn('User upsert to DB failed (backend may be down):', err);
-    }
-  };
-
-  const handleAuth = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setErrorMsg('');
-    setSuccessMsg('');
-
     try {
       if (isLogin) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        // Sync user record to DB
-        await upsertUser(data.user, data.user.user_metadata?.full_name);
+        await handleSignIn(email, password);
       } else {
-        if (password !== confirmPassword) {
-          throw new Error('Passwords do not match');
-        }
-        if (!policyAccepted) {
-          throw new Error('You must accept the privacy policy to continue');
-        }
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: name }
-          }
-        });
-        if (error) throw error;
-        // Sync new user record to DB
-        if (data.user) await upsertUser(data.user, name);
-        setSuccessMsg('Check your email for the confirmation link!');
-        setIsLogin(true);
+        await handleSignUp(email, password, name, policyAccepted);
       }
-    } catch (error) {
-      setErrorMsg(error.message || 'An error occurred during authentication.');
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      // Error is handled by the hook
     }
   };
 
@@ -86,22 +51,7 @@ export default function Auth() {
     <button
       type="button"
       onClick={onToggle}
-      style={{
-        position: 'absolute',
-        right: '10px',
-        top: '50%',
-        transform: 'translateY(-50%)',
-        background: 'none',
-        border: 'none',
-        cursor: 'pointer',
-        color: '#8b949e',
-        display: 'flex',
-        alignItems: 'center',
-        padding: '0',
-        transition: 'color 0.2s ease',
-      }}
-      onMouseEnter={e => e.currentTarget.style.color = '#f0f6fc'}
-      onMouseLeave={e => e.currentTarget.style.color = '#8b949e'}
+      className="password-toggle-btn"
     >
       {show ? <EyeOff size={18} /> : <Eye size={18} />}
     </button>
@@ -116,14 +66,12 @@ export default function Auth() {
         {errorMsg && <div className="alert alert-error">{errorMsg}</div>}
         {successMsg && <div className="alert alert-success">{successMsg}</div>}
 
-        <form onSubmit={handleAuth}>
-
-          {/* Name — signup only */}
+        <form onSubmit={handleSubmit}>
           {!isLogin && (
             <div className="form-group">
               <label htmlFor="name">Full Name</label>
               <div style={{ position: 'relative' }}>
-                <User size={18} style={{ position: 'absolute', left: '10px', top: '12px', color: '#8b949e' }} />
+                <User size={18} className="input-icon" />
                 <input
                   id="name"
                   type="text"
@@ -138,11 +86,10 @@ export default function Auth() {
             </div>
           )}
 
-          {/* Email */}
           <div className="form-group">
             <label htmlFor="email">Email Address</label>
             <div style={{ position: 'relative' }}>
-              <Mail size={18} style={{ position: 'absolute', left: '10px', top: '12px', color: '#8b949e' }} />
+              <Mail size={18} className="input-icon" />
               <input
                 id="email"
                 type="email"
@@ -156,11 +103,10 @@ export default function Auth() {
             </div>
           </div>
 
-          {/* Password */}
           <div className="form-group">
             <label htmlFor="password">Password</label>
             <div style={{ position: 'relative' }}>
-              <Lock size={18} style={{ position: 'absolute', left: '10px', top: '12px', color: '#8b949e' }} />
+              <Lock size={18} className="input-icon" />
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
@@ -175,12 +121,11 @@ export default function Auth() {
             </div>
           </div>
 
-          {/* Confirm Password — signup only */}
           {!isLogin && (
             <div className="form-group">
               <label htmlFor="confirmPassword">Confirm Password</label>
               <div style={{ position: 'relative' }}>
-                <Lock size={18} style={{ position: 'absolute', left: '10px', top: '12px', color: '#8b949e' }} />
+                <Lock size={18} className="input-icon" />
                 <input
                   id="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
@@ -196,7 +141,6 @@ export default function Auth() {
             </div>
           )}
 
-          {/* Policy — signup only */}
           {!isLogin && (
             <div className="form-group policy-group">
               <label className="policy-label">
@@ -214,8 +158,8 @@ export default function Auth() {
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? <Loader2 size={18} className="spin" /> : (isLogin ? 'Sign In' : 'Create Account')}
+          <button type="submit" className="btn btn-primary" disabled={loading.auth}>
+            {loading.auth ? <Loader2 size={18} className="spin" /> : (isLogin ? 'Sign In' : 'Create Account')}
           </button>
         </form>
 
