@@ -7,7 +7,8 @@ export default function Settings({ session }) {
     loading, 
     isLinked, 
     handleLinkIdentity, 
-    handleUnlinkIdentity 
+    handleUnlinkIdentity,
+    handleDeleteAccount 
   } = useAuth(session);
 
   return (
@@ -98,6 +99,26 @@ export default function Settings({ session }) {
           </div>
         </div>
 
+      </div>
+
+      <div className="settings-danger-zone">
+        <h3>Danger Zone</h3>
+        <p>Once you delete your account, there is no going back. Please be certain.</p>
+        <button 
+          className="btn btn-danger" 
+          onClick={async () => {
+            if (window.confirm('Are you absolutely sure you want to delete your account? This will permanently remove all your data.')) {
+              try {
+                await handleDeleteAccount();
+              } catch (err) {
+                // Error is handled in hook
+              }
+            }
+          }}
+          disabled={loading.delete}
+        >
+          {loading.delete ? <Loader2 size={16} className="spin" /> : 'Delete Account'}
+        </button>
       </div>
     </div>
   );

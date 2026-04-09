@@ -35,6 +35,22 @@ class UserRepository {
     `;
     return result[0] || null;
   }
+
+  /**
+   * Deletes a user and their associated data.
+   * Note: Deleting from auth.users requires superuser privileges or a bypass.
+   * @param {string} supabase_id 
+   * @returns {Promise<void>}
+   */
+  async deleteBySupabaseId(supabase_id) {
+    await sql.begin(async sql => {
+      // 1. Delete from application users table (Cascades to contacts/interactions)
+      await sql`DELETE FROM users WHERE supabase_id = ${supabase_id}`;
+
+      // 2. Delete from Supabase internal auth table
+      await sql`DELETE FROM auth.users WHERE id = ${supabase_id}`;
+    });
+  }
 }
 
 export default new UserRepository();

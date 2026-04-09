@@ -3,14 +3,14 @@ import { Mail, Lock, Loader2, User, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 export default function Auth() {
-  const { 
-    handleSignIn, 
-    handleSignUp, 
-    loading, 
-    errorMsg, 
-    successMsg, 
-    setErrorMsg, 
-    setSuccessMsg 
+  const {
+    handleSignIn,
+    handleSignUp,
+    loading,
+    errorMsg,
+    successMsg,
+    setErrorMsg,
+    setSuccessMsg
   } = useAuth();
 
   const [name, setName] = useState('');

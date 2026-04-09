@@ -136,6 +136,39 @@ export function useAuth(session) {
     return identities.some(id => id.provider === provider);
   };
 
+  const handleDeleteAccount = async () => {
+    if (!session?.user?.id) return;
+    
+    setLoading(prev => ({ ...prev, delete: true }));
+    setErrorMsg('');
+    
+    try {
+      // 1. Delete from application backend
+      const response = await fetch(`http://localhost:5000/api/users/${session.user.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`
+        }
+      });
+      
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to delete account');
+      }
+      
+      // 2. Clear session locally and sign out from Supabase
+      await supabase.auth.signOut();
+      
+      setSuccessMsg('Your account has been successfully deleted.');
+    } catch (error) {
+      console.error('Delete account error:', error);
+      setErrorMsg(error.message);
+      throw error;
+    } finally {
+      setLoading(prev => ({ ...prev, delete: false }));
+    }
+  };
+
   return {
     loading,
     identities,
@@ -146,6 +179,7 @@ export function useAuth(session) {
     handleSignUp,
     handleLinkIdentity,
     handleUnlinkIdentity,
+    handleDeleteAccount,
     setErrorMsg,
     setSuccessMsg,
   };

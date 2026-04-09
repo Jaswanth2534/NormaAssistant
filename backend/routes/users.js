@@ -19,4 +19,20 @@ router.post('/upsert', async (req, res) => {
   }
 });
 
+/**
+ * DELETE /api/users/:supabase_id
+ * Deletes a user account from the system.
+ */
+router.delete('/:supabase_id', async (req, res) => {
+  const { supabase_id } = req.params;
+
+  try {
+    await userService.deleteUserAccount(supabase_id);
+    res.status(200).json({ message: 'User deleted successfully' });
+  } catch (error) {
+    console.error('Error in DELETE /users:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 export default router;

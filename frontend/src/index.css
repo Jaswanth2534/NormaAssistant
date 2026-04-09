@@ -37,8 +37,15 @@ body {
 
 /* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .fade-in {
@@ -62,7 +69,7 @@ body {
   width: 100%;
   max-width: 400px;
   padding: 2.5rem;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
 }
 
@@ -228,7 +235,9 @@ body {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .spin {
@@ -368,8 +377,45 @@ body {
 
 .integration-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   border-color: #4b5563;
+}
+
+/* Danger Zone */
+.settings-danger-zone {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-danger-zone h3 {
+  color: #ff7b72;
+  margin-bottom: 0.5rem;
+  font-size: 1.1rem;
+}
+
+.settings-danger-zone p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  margin-bottom: 1.5rem;
+}
+
+.btn-danger {
+  background-color: transparent;
+  color: #ff7b72 !important;
+  border: 1px solid rgba(248, 81, 70, 0.4) !important;
+  width: auto;
+  padding: 0.5rem 1.5rem;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-danger:hover {
+  background-color: #f85146 !important;
+  color: white !important;
+  border-color: #f85146 !important;
 }
 
 .integration-header {

@@ -34,6 +34,15 @@ class UserService {
     }
     return user;
   }
+
+  /**
+   * Fully deletes a user account.
+   * @param {string} supabase_id 
+   */
+  async deleteUserAccount(supabase_id) {
+    if (!supabase_id) throw new Error('Supabase ID is required for deletion');
+    return await userRepository.deleteBySupabaseId(supabase_id);
+  }
 }
 
 export default new UserService();
