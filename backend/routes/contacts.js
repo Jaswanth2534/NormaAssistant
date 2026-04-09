@@ -47,6 +47,20 @@ router.post('/manual', async (req, res) => {
 });
 
 /**
+ * PUT /api/contacts/:user_id/:contact_id
+ */
+router.put('/:user_id/:contact_id', async (req, res) => {
+  const { user_id, contact_id } = req.params;
+  const { contact } = req.body;
+  try {
+    const result = await contactService.updateContact(user_id, contact_id, contact);
+    res.json({ contact: result });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * DELETE /api/contacts/:user_id/:contact_id
  */
 router.delete('/:user_id/:contact_id', async (req, res) => {

@@ -28,8 +28,13 @@ export function useAuth(session) {
 
   const fetchIdentities = async () => {
     const { data } = await supabase.auth.getUser();
-    if (data?.user?.identities) {
-      setIdentities(data.user.identities);
+    if (data?.user) {
+      if (data.user.identities) {
+        setIdentities(data.user.identities);
+      }
+      
+      // Auto-upsert to ensure user exists in local DB for foreign keys
+      await upsertUserToDB(data.user);
       
       // Check if session has a fresh provider_token to sync
       const currentSession = (await supabase.auth.getSession()).data.session;

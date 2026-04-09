@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Mail, Search, RefreshCw, UserCheck, MoreVertical, 
-  Plus, Upload, FileJson, Globe, Loader2 
+  Plus, Upload, FileJson, Loader2, Edit2, Trash2 
 } from 'lucide-react';
 import { authStrategyFactory } from '../utils/AuthStrategies';
 import ImportModal from './ImportModal';
+import AddContactModal from './AddContactModal';
+import DeleteConfirmationModal from './DeleteConfirmationModal';
 
 export default function Contacts({ session, identities }) {
   const [contacts, setContacts] = useState([]);
@@ -14,6 +16,12 @@ export default function Contacts({ session, identities }) {
   const [dbTokens, setDbTokens] = useState({});
   const [activeImportProvider, setActiveImportProvider] = useState(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [contactToEdit, setContactToEdit] = useState(null);
+  const [contactToDelete, setContactToDelete] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [activeMenuId, setActiveMenuId] = useState(null);
 
   const navigate = useNavigate();
 
@@ -59,6 +67,43 @@ export default function Contacts({ session, identities }) {
     setIsImportModalOpen(true);
   };
 
+  const handleEditClick = (contact) => {
+    setContactToEdit(contact);
+    setIsAddModalOpen(true);
+    setActiveMenuId(null);
+  };
+
+  const handleRemoveClick = (contact) => {
+    setContactToDelete(contact);
+    setIsDeleteModalOpen(true);
+    setActiveMenuId(null);
+  };
+
+  const handleDeleteConfirm = async (id) => {
+    setDeleteLoading(true);
+    try {
+      const response = await fetch(`http://localhost:5000/api/contacts/${session.user.id}/${id}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        setContacts(contacts.filter(c => c.id !== id));
+        setIsDeleteModalOpen(false);
+        setContactToDelete(null);
+      } else {
+        throw new Error('Failed to delete contact');
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  const toggleMenu = (e, id) => {
+    e.stopPropagation();
+    setActiveMenuId(activeMenuId === id ? null : id);
+  };
+
   const filteredContacts = contacts.filter(contact => 
     (contact.name?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
     (contact.email?.toLowerCase() || '').includes(searchQuery.toLowerCase())
@@ -68,7 +113,7 @@ export default function Contacts({ session, identities }) {
     <div className="contacts-section fade-in">
       {/* Action Dashboard */}
       <div className="contacts-action-grid">
-        <div className="action-card" onClick={() => alert('Manual Add coming soon!')}>
+        <div className="action-card" onClick={() => setIsAddModalOpen(true)}>
           <div className="action-card-icon"><Plus size={24} /></div>
           <div>
             <h4>Add Contact</h4>
@@ -91,8 +136,8 @@ export default function Contacts({ session, identities }) {
           onClick={() => handleOpenImport('google')}
           style={{ opacity: identities.some(id => id.provider === 'google') ? 1 : 0.6 }}
         >
-          <div className="action-card-icon" style={{ background: 'white' }}>
-            <img src="https://www.svgrepo.com/show/475656/google-color.svg" width="24" height="24" alt="Google" />
+          <div className="integration-icon">
+            <img src="/icons/google.svg" width="24" height="24" alt="Google" />
           </div>
           <div>
             <h4>Import Google</h4>
@@ -105,8 +150,8 @@ export default function Contacts({ session, identities }) {
           onClick={() => handleOpenImport('azure')}
           style={{ opacity: identities.some(id => ['azure', 'microsoft', 'azuread'].includes(id.provider)) ? 1 : 0.6 }}
         >
-          <div className="action-card-icon" style={{ background: '#0078d4', color: 'white' }}>
-            < Globe size={24} />
+          <div className="integration-icon" style={{ background: 'white' }}>
+            <img src="/icons/outlook.svg" width="24" height="24" alt="Microsoft" />
           </div>
           <div>
             <h4>Import Outlook</h4>
@@ -167,12 +212,41 @@ export default function Contacts({ session, identities }) {
                   </div>
                   <div>
                     <h3 style={{ fontSize: '1.1rem', marginBottom: '0.1rem' }}>{contact.name}</h3>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{contact.email}</p>
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                      {contact.email || 'No email provided'}
+                    </p>
                   </div>
                 </div>
-                <button style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                  <MoreVertical size={18} />
-                </button>
+                <div style={{ position: 'relative' }}>
+                  <button 
+                    onClick={(e) => toggleMenu(e, contact.id)}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
+                  >
+                    <MoreVertical size={18} />
+                  </button>
+
+                  {activeMenuId === contact.id && (
+                    <div className="action-dropdown" style={{ 
+                      position: 'absolute', 
+                      right: 0, 
+                      top: '100%', 
+                      zIndex: 10,
+                      background: 'var(--surface-color)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      boxShadow: 'var(--shadow-lg)',
+                      minWidth: '120px',
+                      padding: '4px'
+                    }}>
+                      <button className="dropdown-item" onClick={() => handleEditClick(contact)}>
+                        <Edit2 size={14} /> Edit
+                      </button>
+                      <button className="dropdown-item" onClick={() => handleRemoveClick(contact)} style={{ color: 'var(--danger-color)' }}>
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
               
               <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.5rem' }}>
@@ -189,9 +263,9 @@ export default function Contacts({ session, identities }) {
                   Source: {contact.source}
                 </span>
                 {contact.source === 'google' ? (
-                  <img src="https://www.svgrepo.com/show/475656/google-color.svg" width="16" height="16" alt="google" />
+                  <img src="/icons/google.svg" width="16" height="16" alt="google" />
                 ) : contact.source === 'azure' ? (
-                  <Globe size={16} />
+                  <img src="/icons/outlook.svg" width="16" height="16" alt="azure" />
                 ) : (
                   <Plus size={16} />
                 )}
@@ -209,6 +283,27 @@ export default function Contacts({ session, identities }) {
         session={session}
         dbTokens={dbTokens}
         onImport={loadLocalContacts}
+      />
+
+      <AddContactModal 
+        isOpen={isAddModalOpen}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setContactToEdit(null);
+        }}
+        session={session}
+        onAdd={loadLocalContacts}
+        contactToEdit={contactToEdit}
+      />
+      <DeleteConfirmationModal 
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          setIsDeleteModalOpen(false);
+          setContactToDelete(null);
+        }}
+        contact={contactToDelete}
+        onConfirm={handleDeleteConfirm}
+        loading={deleteLoading}
       />
     </div>
   );

@@ -54,7 +54,7 @@ class GoogleAuthStrategy extends AuthStrategy {
       return (data.connections || []).map(person => ({
         id: person.resourceName,
         name: person.names?.[0]?.displayName || 'Unknown Name',
-        email: person.emailAddresses?.[0]?.value || 'No Email',
+        email: person.emailAddresses?.[0]?.value || null,
         provider: 'google'
       }));
     } catch (error) {
@@ -96,7 +96,7 @@ class AzureAuthStrategy extends AuthStrategy {
       return (data.value || []).map(contact => ({
         id: contact.id,
         name: contact.displayName || 'Unknown Name',
-        email: contact.emailAddresses?.[0]?.address || 'No Email',
+        email: contact.emailAddresses?.[0]?.address || null,
         provider: 'azure'
       }));
     } catch (error) {

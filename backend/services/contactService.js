@@ -1,19 +1,25 @@
 import contactRepository from '../repositories/contactRepository.js';
+import { 
+  AddContactCommand, 
+  UpdateContactCommand, 
+  DeleteContactCommand, 
+  CommandInvoker 
+} from '../commands/contactCommands.js';
 
-/**
- * ContactService (Pattern: Service Layer)
- * Core business logic for managing the user's permanent contact list.
- */
 class ContactService {
+  constructor() {
+    this.repository = contactRepository;
+    this.invoker = new CommandInvoker();
+  }
+
   async getUserContacts(user_id) {
     if (!user_id) throw new Error('User ID is required');
-    return await contactRepository.getContactsByUserId(user_id);
+    return await this.repository.getContactsByUserId(user_id);
   }
 
   async importContacts(user_id, contacts) {
     if (!user_id) throw new Error('User ID is required');
     
-    // Enrich with user_id
     const enriched = contacts.map(c => ({
       ...c,
       name: c.name || c.email || 'Unknown Contact',
@@ -21,19 +27,23 @@ class ContactService {
       source: c.source || 'imported'
     }));
 
-    return await contactRepository.bulkImport(enriched);
+    return await this.repository.bulkImport(enriched);
   }
 
   async addManualContact(user_id, contactData) {
-    return await contactRepository.createContact({
-      user_id,
-      ...contactData,
-      source: 'manual'
-    });
+    const command = new AddContactCommand(this, user_id, contactData);
+    return await this.invoker.executeCommand(command);
+  }
+
+  async updateContact(user_id, contact_id, contactData) {
+    if (!user_id || !contact_id) throw new Error('IDs are required');
+    const command = new UpdateContactCommand(this, user_id, contact_id, contactData);
+    return await this.invoker.executeCommand(command);
   }
 
   async deleteContact(user_id, contact_id) {
-    return await contactRepository.deleteContact(contact_id, user_id);
+    const command = new DeleteContactCommand(this, user_id, contact_id);
+    return await this.invoker.executeCommand(command);
   }
 }
 

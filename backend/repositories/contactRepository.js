@@ -39,6 +39,19 @@ class ContactRepository {
     }
   }
 
+  async updateContact(id, user_id, { name, email }) {
+    const result = await sql`
+      UPDATE contacts 
+      SET 
+        name = ${name},
+        email = ${email || null},
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${id} AND user_id = ${user_id}
+      RETURNING *
+    `;
+    return result[0];
+  }
+
   async deleteContact(id, user_id) {
     await sql`
       DELETE FROM contacts 

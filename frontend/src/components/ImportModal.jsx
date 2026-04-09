@@ -105,7 +105,7 @@ export default function ImportModal({ isOpen, onClose, provider, session, dbToke
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <img 
-              src={provider === 'google' ? 'https://www.svgrepo.com/show/475656/google-color.svg' : 'https://www.svgrepo.com/show/448244/microsoft.svg'} 
+              src={provider === 'google' ? '/icons/google.svg' : '/icons/outlook.svg'} 
               width="24" height="24" alt={provider} 
             />
             <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Import from {provider === 'google' ? 'Google' : 'Outlook'}</h2>
