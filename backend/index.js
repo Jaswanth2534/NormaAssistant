@@ -1,11 +1,16 @@
 import express from 'express'
 import dotenv from 'dotenv'
+import cors from 'cors'
+import syncRouter from './routes/sync.js'
 import sql from './db.js'
 
 dotenv.config()
 
 const app = express()
+app.use(cors())
 app.use(express.json())
+
+app.use('/api/sync', syncRouter)
 
 const PORT = process.env.PORT || 5000
 
