@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { supabase } from './supabaseClient';
 import Auth from './components/Auth';
 import Dashboard from './components/Dashboard';
+import { ThemeProvider } from './context/ThemeContext';
 
 function App() {
   const [session, setSession] = useState(null);
@@ -28,18 +29,24 @@ function App() {
   }
 
   return (
-    <Router>
-      <Routes>
-        <Route 
-          path="/" 
-          element={!session ? <Auth /> : <Navigate to="/dashboard" />} 
-        />
-        <Route 
-          path="/dashboard" 
-          element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
-        />
-      </Routes>
-    </Router>
+    <ThemeProvider>
+      <Router>
+        <Routes>
+          <Route 
+            path="/" 
+            element={!session ? <Auth /> : <Navigate to="/dashboard" />} 
+          />
+          <Route 
+            path="/dashboard" 
+            element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
+          />
+          <Route 
+            path="/settings" 
+            element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
+          />
+        </Routes>
+      </Router>
+    </ThemeProvider>
   );
 }
 

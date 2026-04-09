@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, Lock, Loader2, User, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import ThemeToggle from './ThemeToggle';
 
 export default function Auth() {
   const {
@@ -60,7 +61,10 @@ export default function Auth() {
   return (
     <div className="auth-container">
       <div className="auth-card fade-in">
-        <h2>Norma</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <h2>Norma</h2>
+          <ThemeToggle />
+        </div>
         <p className="auth-header-sub">The Assistant Database Web App</p>
 
         {errorMsg && <div className="alert alert-error">{errorMsg}</div>}

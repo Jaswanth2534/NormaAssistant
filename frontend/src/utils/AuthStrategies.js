@@ -6,7 +6,7 @@
 class AuthStrategy {
   getOptions() {
     return {
-      redirectTo: window.location.origin + '/dashboard'
+      redirectTo: window.location.origin + '/settings'
     };
   }
 }

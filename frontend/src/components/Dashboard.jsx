@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { LogOut, Home, Settings as SettingsIcon } from 'lucide-react';
 import Settings from './Settings';
+import ThemeToggle from './ThemeToggle';
 
 export default function Dashboard({ session }) {
-  const [activeTab, setActiveTab] = useState('home');
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Determine active tab from current URL path
+  const activeTab = location.pathname.includes('/settings') ? 'settings' : 'home';
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -15,30 +21,34 @@ export default function Dashboard({ session }) {
       <aside className="sidebar">
         <div className="sidebar-header">
           <h2>Norma</h2>
+          <ThemeToggle />
         </div>
         <nav className="sidebar-nav">
           <button 
             className={`nav-item ${activeTab === 'home' ? 'active' : ''}`} 
-            onClick={() => setActiveTab('home')}
+            onClick={() => navigate('/dashboard')}
           >
-            <Home size={18} /> Home
+            <div className="icon-wrapper"><Home size={20} /></div>
+            <span className="sidebar-text">Home</span>
           </button>
           <button 
             className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} 
-            onClick={() => setActiveTab('settings')}
+            onClick={() => navigate('/settings')}
           >
-            <SettingsIcon size={18} /> Settings
+            <div className="icon-wrapper"><SettingsIcon size={20} /></div>
+            <span className="sidebar-text">Settings</span>
           </button>
         </nav>
         
         <div className="sidebar-footer">
           <div className="user-info">
             <span className="user-email" title={session.user.email}>
-              {session.user.user_metadata?.full_name || session.user.email.split('@')[0]}
+              <span className="sidebar-text">{session.user.user_metadata?.full_name || session.user.email.split('@')[0]}</span>
             </span>
           </div>
           <button className="btn btn-secondary sign-out-btn" onClick={handleSignOut}>
-            <LogOut size={16} /> Sign Out
+            <div className="icon-wrapper"><LogOut size={20} /></div>
+            <span className="sidebar-text">Sign Out</span>
           </button>
         </div>
       </aside>
