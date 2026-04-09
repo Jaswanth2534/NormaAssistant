@@ -12,11 +12,13 @@ async function initializeDB() {
     await sql`
       CREATE TABLE IF NOT EXISTS users (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          supabase_id UUID UNIQUE NOT NULL,
           email TEXT UNIQUE NOT NULL,
-          password_hash TEXT NOT NULL,
+          name TEXT,
           google_id TEXT UNIQUE,
           outlook_id TEXT UNIQUE,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `
     console.log('✅ "users" table created');

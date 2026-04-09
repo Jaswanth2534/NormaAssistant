@@ -21,12 +21,12 @@ async function updateDB() {
       CREATE TYPE interaction_type_enum AS ENUM ('MEETING', 'EMAIL', 'NOTE', 'QUICK_LOG');
     `
 
-    // 4. Create Users Table (Combined: Added 'name' and 'updated_at')
+    // 4. Create Users Table
     await sql`
       CREATE TABLE users (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          supabase_id UUID UNIQUE NOT NULL,
           email TEXT UNIQUE NOT NULL,
-          password_hash TEXT NOT NULL,
           name TEXT,
           google_id TEXT UNIQUE,
           outlook_id TEXT UNIQUE,
