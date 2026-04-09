@@ -20,6 +20,36 @@ router.post('/upsert', async (req, res) => {
 });
 
 /**
+ * POST /api/users/sync-tokens
+ * Updates provider tokens for a user.
+ */
+router.post('/sync-tokens', async (req, res) => {
+  const { supabase_id, google_token, outlook_token } = req.body;
+  try {
+    const user = await userService.syncTokens(supabase_id, { google_token, outlook_token });
+    res.status(200).json({ user });
+  } catch (error) {
+    console.error('Error in /users/sync-tokens:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/users/:supabase_id
+ * Returns the full user profile including tokens.
+ */
+router.get('/:supabase_id', async (req, res) => {
+  const { supabase_id } = req.params;
+  try {
+    const user = await userService.getUserProfile(supabase_id);
+    res.status(200).json({ user });
+  } catch (error) {
+    console.error('Error in GET /users/:id:', error);
+    res.status(404).json({ error: error.message });
+  }
+});
+
+/**
  * DELETE /api/users/:supabase_id
  * Deletes a user account from the system.
  */

@@ -65,7 +65,7 @@ export default function Auth() {
           <h2>Norma</h2>
           <ThemeToggle />
         </div>
-        <p className="auth-header-sub">The Assistant Database Web App</p>
+        <p className="auth-header-sub">The Assistant</p>
 
         {errorMsg && <div className="alert alert-error">{errorMsg}</div>}
         {successMsg && <div className="alert alert-success">{successMsg}</div>}

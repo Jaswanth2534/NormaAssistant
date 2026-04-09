@@ -44,6 +44,10 @@ function App() {
             path="/settings" 
             element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
           />
+          <Route 
+            path="/contacts" 
+            element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
+          />
         </Routes>
       </Router>
     </ThemeProvider>

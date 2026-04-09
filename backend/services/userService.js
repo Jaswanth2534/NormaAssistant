@@ -43,6 +43,14 @@ class UserService {
     if (!supabase_id) throw new Error('Supabase ID is required for deletion');
     return await userRepository.deleteBySupabaseId(supabase_id);
   }
+
+  /**
+   * Updates provider tokens for a user.
+   */
+  async syncTokens(supabase_id, tokens) {
+    if (!supabase_id) throw new Error('Supabase ID is required for token sync');
+    return await userRepository.updateTokens(supabase_id, tokens);
+  }
 }
 
 export default new UserService();

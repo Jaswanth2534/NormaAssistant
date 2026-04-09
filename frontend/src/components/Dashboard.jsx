@@ -1,16 +1,24 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { LogOut, Home, Settings as SettingsIcon } from 'lucide-react';
+import { LogOut, Home, Settings as SettingsIcon, Users } from 'lucide-react';
 import Settings from './Settings';
+import Contacts from './Contacts';
 import ThemeToggle from './ThemeToggle';
+
+import { useAuth } from '../hooks/useAuth';
 
 export default function Dashboard({ session }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { identities } = useAuth(session);
 
   // Determine active tab from current URL path
-  const activeTab = location.pathname.includes('/settings') ? 'settings' : 'home';
+  const activeTab = location.pathname.includes('/settings') 
+    ? 'settings' 
+    : location.pathname.includes('/contacts') 
+    ? 'contacts' 
+    : 'home';
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -32,7 +40,14 @@ export default function Dashboard({ session }) {
             <span className="sidebar-text">Home</span>
           </button>
           <button 
-            className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} 
+            className={`nav-item ${location.pathname === '/contacts' ? 'active' : ''}`}
+            onClick={() => navigate('/contacts')}
+          >
+            <div className="icon-wrapper"><Users size={20} /></div>
+            <span className="sidebar-text">Contacts</span>
+          </button>
+          <button 
+            className={`nav-item ${location.pathname === '/settings' ? 'active' : ''}`}
             onClick={() => navigate('/settings')}
           >
             <div className="icon-wrapper"><SettingsIcon size={20} /></div>
@@ -56,10 +71,12 @@ export default function Dashboard({ session }) {
       <main className="dashboard-main">
         <div className="dashboard-header">
           <div>
-            <h1>{activeTab === 'home' ? 'Dashboard' : 'Settings'}</h1>
+            <h1>{activeTab === 'home' ? 'Dashboard' : activeTab === 'contacts' ? 'Contacts' : 'Settings'}</h1>
             <p style={{ color: 'var(--text-secondary)' }}>
               {activeTab === 'home'
                 ? `Welcome back, ${session.user.user_metadata?.full_name || session.user.email.split('@')[0]}`
+                : activeTab === 'contacts'
+                ? 'Manage and view contacts from your linked accounts'
                 : 'Manage your connected accounts'}
             </p>
           </div>
@@ -72,6 +89,8 @@ export default function Dashboard({ session }) {
                <p style={{ color: 'var(--text-secondary)' }}>You can view your dashboard contents here. For connecting your accounts like Google or Microsoft Outlook, please navigate to the Settings tab.</p>
             </div>
           </div>
+        ) : activeTab === 'contacts' ? (
+          <Contacts session={session} identities={identities} />
         ) : (
           <Settings session={session} />
         )}

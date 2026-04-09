@@ -46,8 +46,7 @@ export default function Settings({ session }) {
             ) : (
               <button 
                 className="btn btn-secondary" 
-                style={{ background: '#21262d' }}
-                onClick={() => handleLinkIdentity('google')}
+                onClick={() => handleLinkIdentity('google', 'https://www.googleapis.com/auth/contacts.readonly')}
                 disabled={loading['google']}
               >
                 <Link2 size={16} /> {loading['google'] ? 'Redirecting...' : 'Link Google Account'}
@@ -89,7 +88,6 @@ export default function Settings({ session }) {
             ) : (
               <button 
                 className="btn btn-secondary" 
-                style={{ background: '#21262d' }}
                 onClick={() => handleLinkIdentity('azure')}
                 disabled={loading['azure']}
               >

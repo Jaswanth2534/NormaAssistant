@@ -30,6 +30,56 @@ export function useAuth(session) {
     const { data } = await supabase.auth.getUser();
     if (data?.user?.identities) {
       setIdentities(data.user.identities);
+      
+      // Check if session has a fresh provider_token to sync
+      const currentSession = (await supabase.auth.getSession()).data.session;
+      if (currentSession?.provider_token) {
+        await syncTokensToBackend(currentSession);
+      }
+    }
+  };
+
+  const syncTokensToBackend = async (sessionData) => {
+    // Determine the actual OAuth provider from identities
+    const identities = sessionData.user.identities || [];
+    const googleIdentity = identities.find(id => id.provider === 'google');
+    const azureIdentity = identities.find(id => ['azure', 'microsoft', 'azuread'].includes(id.provider));
+
+    console.log('Sync check:', { 
+      has_google: !!googleIdentity, 
+      has_azure: !!azureIdentity,
+      has_token: !!sessionData.provider_token 
+    });
+
+    if (!sessionData.provider_token) return;
+
+    // Send both if token exists (one will be null, backend handles COALESCE)
+    // Actually better to send the one that was just linked
+    // Since we don't know for sure, we can send to both columns if the identity exists
+    // and the session just gave us a token.
+    const payload = {
+      supabase_id: sessionData.user.id,
+      google_token: googleIdentity ? sessionData.provider_token : null,
+      outlook_token: azureIdentity ? sessionData.provider_token : null,
+    };
+
+    const targetProvider = googleIdentity ? 'google' : azureIdentity ? 'azure' : 'unknown';
+
+    try {
+      console.log(`Sending token sync request for ${targetProvider}...`);
+      const res = await fetch('http://localhost:5000/api/users/sync-tokens', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        console.log(`Successfully synced ${targetProvider} token to backend`);
+      } else {
+        const errData = await res.json();
+        console.error('Backend token sync rejected:', errData);
+      }
+    } catch (err) {
+      console.error('Backend token sync request failed:', err);
     }
   };
 

@@ -19,15 +19,29 @@ class UserRepository {
         email = EXCLUDED.email,
         name = COALESCE(EXCLUDED.name, users.name),
         updated_at = CURRENT_TIMESTAMP
-      RETURNING id, supabase_id, email, name, created_at, updated_at
+      RETURNING id, supabase_id, email, name, google_token, outlook_token, created_at, updated_at
+    `;
+    return result[0];
+  }
+
+  /**
+   * Updates only the provider tokens for a user.
+   */
+  async updateTokens(supabase_id, { google_token, outlook_token }) {
+    const result = await sql`
+      UPDATE users 
+      SET 
+        google_token = COALESCE(${google_token || null}, google_token),
+        outlook_token = COALESCE(${outlook_token || null}, outlook_token),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE supabase_id = ${supabase_id}
+      RETURNING *
     `;
     return result[0];
   }
 
   /**
    * Finds a user by their Supabase ID.
-   * @param {string} supabase_id 
-   * @returns {Promise<Object|null>}
    */
   async findBySupabaseId(supabase_id) {
     const result = await sql`
