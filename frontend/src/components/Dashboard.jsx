@@ -11,7 +11,7 @@ import { useAuth } from '../hooks/useAuth';
 export default function Dashboard({ session }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { identities } = useAuth(session);
+  const { identities, handleLinkIdentity } = useAuth(session);
 
   // Determine active tab from current URL path
   const activeTab = location.pathname.includes('/settings') 
@@ -90,7 +90,7 @@ export default function Dashboard({ session }) {
             </div>
           </div>
         ) : activeTab === 'contacts' ? (
-          <Contacts session={session} identities={identities} />
+          <Contacts session={session} identities={identities} handleLinkIdentity={handleLinkIdentity} />
         ) : (
           <Settings session={session} />
         )}

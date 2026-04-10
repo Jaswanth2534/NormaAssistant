@@ -44,11 +44,15 @@ class UserService {
     return await userRepository.deleteBySupabaseId(supabase_id);
   }
 
-  /**
-   * Updates provider tokens for a user.
-   */
   async syncTokens(supabase_id, tokens) {
     if (!supabase_id) throw new Error('Supabase ID is required for token sync');
+    console.log('[UserService] syncTokens payload:', {
+      supabase_id,
+      google_token: tokens.google_token ? 'PRESENT' : 'null',
+      google_refresh_len: tokens.google_refresh_token?.length || 0,
+      outlook_token: tokens.outlook_token ? 'PRESENT' : 'null',
+      outlook_refresh_len: tokens.outlook_refresh_token?.length || 0
+    });
     return await userRepository.updateTokens(supabase_id, tokens);
   }
 }

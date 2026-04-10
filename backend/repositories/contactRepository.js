@@ -5,10 +5,10 @@ import sql from '../db.js';
  * Responsible for raw database operations on the contacts table.
  */
 class ContactRepository {
-  async createContact({ user_id, name, email, source, provider_id }) {
+  async createContact({ user_id, name, email, phone, company, source, provider_id }) {
     const result = await sql`
-      INSERT INTO contacts (user_id, name, email, source, provider_id)
-      VALUES (${user_id}, ${name}, ${email || null}, ${source}, ${provider_id || null})
+      INSERT INTO contacts (user_id, name, email, phone, company, source, provider_id)
+      VALUES (${user_id}, ${name}, ${email || null}, ${phone || null}, ${company || null}, ${source}, ${provider_id || null})
       RETURNING *
     `;
     return result[0];
@@ -25,10 +25,21 @@ class ContactRepository {
   async bulkImport(contacts) {
     if (contacts.length === 0) return [];
     
+    // Normalize data to avoid "UNDEFINED_VALUE" errors from postgres.js
+    const normalized = contacts.map(c => ({
+      user_id: c.user_id,
+      name: c.name,
+      email: c.email || null,
+      phone: c.phone || null,
+      company: c.company || null,
+      source: c.source || 'import',
+      provider_id: c.provider_id || null
+    }));
+
     try {
       // Bulk insert using postgres.js helper
       const result = await sql`
-        INSERT INTO contacts ${sql(contacts, 'user_id', 'name', 'email', 'source', 'provider_id')}
+        INSERT INTO contacts ${sql(normalized, 'user_id', 'name', 'email', 'phone', 'company', 'source', 'provider_id')}
         ON CONFLICT DO NOTHING
         RETURNING *
       `;
@@ -39,12 +50,14 @@ class ContactRepository {
     }
   }
 
-  async updateContact(id, user_id, { name, email }) {
+  async updateContact(id, user_id, { name, email, phone, company }) {
     const result = await sql`
       UPDATE contacts 
       SET 
         name = ${name},
         email = ${email || null},
+        phone = ${phone || null},
+        company = ${company || null},
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id} AND user_id = ${user_id}
       RETURNING *

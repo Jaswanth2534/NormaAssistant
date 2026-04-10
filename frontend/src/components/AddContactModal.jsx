@@ -1,20 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, Mail, Save, Loader2, AlertCircle } from 'lucide-react';
+import { X, User, Mail, Save, Loader2, AlertCircle, Phone, Building } from 'lucide-react';
 
 export default function AddContactModal({ isOpen, onClose, session, onAdd, contactToEdit = null }) {
   const [formData, setFormData] = useState({ 
     name: contactToEdit?.name || '', 
-    email: contactToEdit?.email || '' 
+    email: contactToEdit?.email || '',
+    phone: contactToEdit?.phone || '',
+    company: contactToEdit?.company || ''
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (contactToEdit) {
-      setFormData({ name: contactToEdit.name, email: contactToEdit.email });
+      setFormData({ 
+        name: contactToEdit.name, 
+        email: contactToEdit.email,
+        phone: contactToEdit.phone || '',
+        company: contactToEdit.company || ''
+      });
     } else {
-      setFormData({ name: '', email: '' });
+      setFormData({ name: '', email: '', phone: '', company: '' });
     }
   }, [contactToEdit, isOpen]);
 
@@ -45,7 +52,7 @@ export default function AddContactModal({ isOpen, onClose, session, onAdd, conta
         throw new Error(errData.error || `Failed to ${contactToEdit ? 'update' : 'add'} contact`);
       }
 
-      setFormData({ name: '', email: '' });
+      setFormData({ name: '', email: '', phone: '', company: '' });
       onAdd();
       onClose();
     } catch (err) {
@@ -111,6 +118,35 @@ export default function AddContactModal({ isOpen, onClose, session, onAdd, conta
                 style={{ paddingLeft: '40px' }}
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Phone Number</label>
+            <div style={{ position: 'relative' }}>
+              <Phone size={18} className="input-icon" />
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="+1 234 567 890" 
+                style={{ paddingLeft: '40px' }}
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label>Company / Organization</label>
+            <div style={{ position: 'relative' }}>
+              <Building size={18} className="input-icon" />
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Acme Corp" 
+                style={{ paddingLeft: '40px' }}
+                value={formData.company}
+                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
               />
             </div>
           </div>

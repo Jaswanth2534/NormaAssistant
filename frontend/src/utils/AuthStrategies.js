@@ -6,13 +6,24 @@
 class AuthStrategy {
   getOptions() {
     return {
-      redirectTo: window.location.origin + '/dashboard', // Redirect back to dashboard
+      redirectTo: window.location.origin + '/settings', // Redirect back to dashboard
       skipBrowserRedirect: false
     };
   }
 
   async fetchContacts(token) {
     throw new Error('fetchContacts not implemented');
+  }
+}
+
+/**
+ * Custom error for unauthorized/expired sessions
+ */
+export class TokenExpiredError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'TokenExpiredError';
+    this.status = 401;
   }
 }
 
@@ -28,37 +39,27 @@ class GoogleAuthStrategy extends AuthStrategy {
     };
   }
 
-  async fetchContacts(token) {
-    if (!token) {
-      console.warn(`No token provided for Google contacts fetch. Falling back to mocks.`);
-      return [
-        { id: 'g-mock-1', name: 'Demo: Google Contact', email: 'demo-google@gmail.com', provider: 'google' },
-      ];
+  async fetchContacts(userId) {
+    if (!userId) {
+      throw new Error('User ID required for fetching contacts');
     }
 
     try {
-      console.log('Fetching Google contacts with token:', token.substring(0, 10) + '...');
-      const response = await fetch('https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      console.log(`Fetching Google contacts via backend proxy for user: ${userId}`);
+      const response = await fetch(`http://localhost:5000/api/provider/google/contacts?user_id=${userId}`);
       
       if (!response.ok) {
-        const errorBody = await response.text();
-        console.error('Google API Error Response:', errorBody);
-        throw new Error(`Google API error: ${response.status}`);
+        const data = await response.json();
+        if (data.refresh_required) {
+          throw new TokenExpiredError('Backend refresh keys missing. Please ask Admin to check .env');
+        }
+        throw new Error(data.error || `Proxy error: ${response.status}`);
       }
       
       const data = await response.json();
-      return (data.connections || []).map(person => ({
-        id: person.resourceName,
-        name: person.names?.[0]?.displayName || 'Unknown Name',
-        email: person.emailAddresses?.[0]?.value || null,
-        provider: 'google'
-      }));
+      return data.contacts || [];
     } catch (error) {
-      console.error('Error fetching Google contacts:', error);
+      console.error('Error fetching Google contacts via proxy:', error);
       throw error;
     }
   }
@@ -70,37 +71,32 @@ class AzureAuthStrategy extends AuthStrategy {
       ...super.getOptions(),
       queryParams: {
         prompt: 'consent',
-        scope: 'openid profile email https://graph.microsoft.com/Contacts.Read'
+        scope: 'openid profile email offline_access https://graph.microsoft.com/Contacts.Read'
       }
     };
   }
 
-  async fetchContacts(token) {
-    if (!token) {
-      console.warn(`No token provided for Azure contacts fetch. Falling back to mocks.`);
-      return [
-        { id: 'a-mock-1', name: 'Demo: Azure Contact', email: 'demo-azure@outlook.com', provider: 'azure' },
-      ];
+  async fetchContacts(userId) {
+    if (!userId) {
+      throw new Error('User ID required for fetching contacts');
     }
 
     try {
-      const response = await fetch('https://graph.microsoft.com/v1.0/me/contacts', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      console.log(`Fetching Outlook contacts via backend proxy for user: ${userId}`);
+      const response = await fetch(`http://localhost:5000/api/provider/azure/contacts?user_id=${userId}`);
 
-      if (!response.ok) throw new Error(`Azure API error: ${response.statusText}`);
+      if (!response.ok) {
+        const data = await response.json();
+        if (data.refresh_required) {
+          throw new TokenExpiredError('Backend refresh keys missing. Please ask Admin to check .env');
+        }
+        throw new Error(data.error || `Proxy error: ${response.status}`);
+      }
 
       const data = await response.json();
-      return (data.value || []).map(contact => ({
-        id: contact.id,
-        name: contact.displayName || 'Unknown Name',
-        email: contact.emailAddresses?.[0]?.address || null,
-        provider: 'azure'
-      }));
+      return data.contacts || [];
     } catch (error) {
-      console.error('Error fetching Azure contacts:', error);
+      console.error('Error fetching Outlook contacts via proxy:', error);
       throw error;
     }
   }

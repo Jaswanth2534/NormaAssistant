@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, Check, Loader2, AlertCircle } from 'lucide-react';
-import { authStrategyFactory } from '../utils/AuthStrategies';
+import { authStrategyFactory, TokenExpiredError } from '../utils/AuthStrategies';
 
-export default function ImportModal({ isOpen, onClose, provider, session, dbTokens, onImport }) {
+export default function ImportModal({ isOpen, onClose, provider, session, dbTokens, onImport, onReAuth }) {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -26,18 +26,21 @@ export default function ImportModal({ isOpen, onClose, provider, session, dbToke
     setError(null);
     try {
       const strategy = authStrategyFactory.getStrategy(provider);
-      const sessionToken = session.provider_token;
-      const dbToken = provider === 'google' ? dbTokens.google_token : dbTokens.outlook_token;
-      const token = sessionToken || dbToken;
-
-      if (!token) {
-        throw new Error(`No ${provider} account linked. Please link your account in Settings.`);
-      }
-
-      const rawContacts = await strategy.fetchContacts(token);
+      // Now fetching via backend proxy using user_id. 
+      // The backend handles the tokens and refreshes automatically.
+      const rawContacts = await strategy.fetchContacts(session.user.id);
       setContacts(rawContacts || []);
     } catch (err) {
-      setError(err.message);
+      if (err instanceof TokenExpiredError) {
+        console.log(`Detected expired ${provider} token, triggering auto-re-auth...`);
+        setError(`Session expired. Refreshing ${provider} connection...`);
+        // Small delay to allow user to see the message
+        setTimeout(() => {
+          onReAuth(provider);
+        }, 1500);
+      } else {
+        setError(err.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -138,7 +141,28 @@ export default function ImportModal({ isOpen, onClose, provider, session, dbToke
           ) : error ? (
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--danger-color)' }}>
               <AlertCircle size={40} style={{ marginBottom: '1rem' }} />
-              <p>{error}</p>
+              <p style={{ marginBottom: '1.5rem' }}>{error}</p>
+              
+              {error.includes('Backend refresh keys missing') ? (
+                <button 
+                  onClick={() => {
+                    onClose();
+                    window.location.href = '/settings';
+                  }} 
+                  className="btn btn-primary"
+                  style={{ width: 'auto' }}
+                >
+                  Go to Settings & Re-link
+                </button>
+              ) : (
+                <button 
+                  onClick={loadProviderContacts}
+                  className="btn btn-secondary"
+                  style={{ width: 'auto' }}
+                >
+                  Retry Connection
+                </button>
+              )}
             </div>
           ) : filtered.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>

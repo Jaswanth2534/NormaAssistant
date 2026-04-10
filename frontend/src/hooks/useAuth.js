@@ -13,18 +13,15 @@ export function useAuth(session) {
   const [successMsg, setSuccessMsg] = useState('');
 
   useEffect(() => {
-    if (session) {
-      fetchIdentities();
-      
-      const { data: authListener } = supabase.auth.onAuthStateChange(() => {
+    // Only run sync once when session is first established
+    if (session?.user?.id) {
+      const syncFlagKey = `sync_done_${session.user.id}`;
+      if (!window[syncFlagKey]) {
+        window[syncFlagKey] = true;
         fetchIdentities();
-      });
-      
-      return () => {
-        authListener?.subscription?.unsubscribe();
-      };
+      }
     }
-  }, [session]);
+  }, [session?.user?.id]);
 
   const fetchIdentities = async () => {
     const { data } = await supabase.auth.getUser();
@@ -35,12 +32,6 @@ export function useAuth(session) {
       
       // Auto-upsert to ensure user exists in local DB for foreign keys
       await upsertUserToDB(data.user);
-      
-      // Check if session has a fresh provider_token to sync
-      const currentSession = (await supabase.auth.getSession()).data.session;
-      if (currentSession?.provider_token) {
-        await syncTokensToBackend(currentSession);
-      }
     }
   };
 
@@ -57,18 +48,19 @@ export function useAuth(session) {
     });
 
     if (!sessionData.provider_token) return;
-
-    // Send both if token exists (one will be null, backend handles COALESCE)
-    // Actually better to send the one that was just linked
-    // Since we don't know for sure, we can send to both columns if the identity exists
-    // and the session just gave us a token.
+    
+    // Identify which provider just gave us a fresh token
+    const activeProvider = sessionData.user.app_metadata.provider;
+    
     const payload = {
       supabase_id: sessionData.user.id,
-      google_token: googleIdentity ? sessionData.provider_token : null,
-      outlook_token: azureIdentity ? sessionData.provider_token : null,
+      google_token: activeProvider === 'google' ? sessionData.provider_token : null,
+      google_refresh_token: activeProvider === 'google' ? sessionData.provider_refresh_token : null,
+      outlook_token: ['azure', 'microsoft', 'azuread'].includes(activeProvider) ? sessionData.provider_token : null,
+      outlook_refresh_token: ['azure', 'microsoft', 'azuread'].includes(activeProvider) ? sessionData.provider_refresh_token : null,
     };
 
-    const targetProvider = googleIdentity ? 'google' : azureIdentity ? 'azure' : 'unknown';
+    const targetProvider = activeProvider || 'unknown';
 
     try {
       console.log(`Sending token sync request for ${targetProvider}...`);
@@ -142,12 +134,22 @@ export function useAuth(session) {
     setLoading(prev => ({ ...prev, [provider]: true }));
     try {
       const strategy = authStrategyFactory.getStrategy(provider);
+      
+      // Store which provider we're linking so App.jsx can capture the right token on redirect return
+      localStorage.setItem('linking_provider', provider);
+      
       const { error } = await supabase.auth.linkIdentity({
         provider,
         options: strategy.getOptions()
       });
       if (error) throw error;
+      
+      // Success! Reset lock and refresh state
+      const syncFlagKey = `sync_done_${session.user.id}`;
+      delete window[syncFlagKey]; 
+      await fetchIdentities();
     } catch (error) {
+      localStorage.removeItem('linking_provider');
       alert(`Error linking ${provider}: ${error.message}`);
     } finally {
       setLoading(prev => ({ ...prev, [provider]: false }));
@@ -163,20 +165,11 @@ export function useAuth(session) {
       const { error } = await supabase.auth.unlinkIdentity(identity);
       if (error) throw error;
       
-      try {
-        await fetch('http://localhost:5000/api/sync/remove', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.access_token}`
-          },
-          body: JSON.stringify({ provider })
-        });
-      } catch (err) {
-        console.warn('Backend sync removal failed:', err);
-      }
-
       await fetchIdentities();
+      
+      // Reset lock to allow re-sync if they link something else later
+      const syncFlagKey = `sync_done_${session.user.id}`;
+      delete window[syncFlagKey]; 
     } catch (error) {
       alert(`Error unlinking ${provider}: ${error.message}`);
     } finally {

@@ -8,8 +8,9 @@ import { authStrategyFactory } from '../utils/AuthStrategies';
 import ImportModal from './ImportModal';
 import AddContactModal from './AddContactModal';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
+import CSVImportModal from './CSVImportModal';
 
-export default function Contacts({ session, identities }) {
+export default function Contacts({ session, identities, handleLinkIdentity }) {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -18,6 +19,7 @@ export default function Contacts({ session, identities }) {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isCSVModalOpen, setIsCSVModalOpen] = useState(false);
   const [contactToEdit, setContactToEdit] = useState(null);
   const [contactToDelete, setContactToDelete] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -29,6 +31,11 @@ export default function Contacts({ session, identities }) {
     loadLocalContacts();
     fetchBackendTokens();
   }, []);
+
+  // Re-fetch backend metadata when identities change to keep UI in sync
+  useEffect(() => {
+    fetchBackendTokens();
+  }, [identities]);
 
   const fetchBackendTokens = async () => {
     try {
@@ -99,6 +106,26 @@ export default function Contacts({ session, identities }) {
     }
   };
 
+  const handleCSVImport = async (contactsToImport) => {
+    try {
+      const response = await fetch('http://localhost:5000/api/contacts/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: session.user.id,
+          contacts: contactsToImport
+        })
+      });
+      
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Import failed');
+      
+      await loadLocalContacts();
+    } catch (err) {
+      throw err; // CSVModal will handle showing error
+    }
+  };
+
   const toggleMenu = (e, id) => {
     e.stopPropagation();
     setActiveMenuId(activeMenuId === id ? null : id);
@@ -121,8 +148,8 @@ export default function Contacts({ session, identities }) {
           </div>
         </div>
         
-        <div className="action-card" onClick={() => alert('CSV Import coming soon!')}>
-          <div className="action-card-icon" style={{ background: 'rgba(25, 135, 84, 0.1)', color: 'var(--success-color)' }}>
+         <div className="action-card" onClick={() => setIsCSVModalOpen(true)}>
+          <div className="action-card-icon" style={{ background: 'rgba(25, 135, 83, 0.1)', color: 'var(--success-color)' }}>
             <FileJson size={24} />
           </div>
           <div>
@@ -283,6 +310,7 @@ export default function Contacts({ session, identities }) {
         session={session}
         dbTokens={dbTokens}
         onImport={loadLocalContacts}
+        onReAuth={handleLinkIdentity}
       />
 
       <AddContactModal 
@@ -304,6 +332,13 @@ export default function Contacts({ session, identities }) {
         contact={contactToDelete}
         onConfirm={handleDeleteConfirm}
         loading={deleteLoading}
+      />
+
+      <CSVImportModal 
+        isOpen={isCSVModalOpen}
+        onClose={() => setIsCSVModalOpen(false)}
+        onImport={handleCSVImport}
+        userId={session.user.id}
       />
     </div>
   );

@@ -19,7 +19,7 @@ class UserRepository {
         email = EXCLUDED.email,
         name = COALESCE(EXCLUDED.name, users.name),
         updated_at = CURRENT_TIMESTAMP
-      RETURNING id, supabase_id, email, name, google_token, outlook_token, created_at, updated_at
+      RETURNING id, supabase_id, email, name, google_token, google_refresh_token, outlook_token, outlook_refresh_token, created_at, updated_at
     `;
     return result[0];
   }
@@ -27,12 +27,21 @@ class UserRepository {
   /**
    * Updates only the provider tokens for a user.
    */
-  async updateTokens(supabase_id, { google_token, outlook_token }) {
+  async updateTokens(supabase_id, { google_token, google_refresh_token, outlook_token, outlook_refresh_token }) {
+    // Definitive logic guard: Never allow the same refresh token to be saved to both slots
+    if (google_refresh_token && outlook_refresh_token && google_refresh_token === outlook_refresh_token) {
+      console.error(`[CRITICAL] Data corruption prevented for ${supabase_id}: Same refresh token sent for both providers!`);
+      throw new Error('Internal Error: Provider token collision detected');
+    }
+
+    console.log(`[DB] Updating tokens for ${supabase_id}. G_Len: ${google_token?.length || 0}, G_Refresh_Len: ${google_refresh_token?.length || 0}, O_Len: ${outlook_token?.length || 0}, O_Refresh_Len: ${outlook_refresh_token?.length || 0}`);
     const result = await sql`
       UPDATE users 
       SET 
-        google_token = COALESCE(${google_token || null}, google_token),
-        outlook_token = COALESCE(${outlook_token || null}, outlook_token),
+        google_token = COALESCE(NULLIF(${google_token}, NULL), google_token),
+        google_refresh_token = COALESCE(NULLIF(${google_refresh_token}, NULL), google_refresh_token),
+        outlook_token = COALESCE(NULLIF(${outlook_token}, NULL), outlook_token),
+        outlook_refresh_token = COALESCE(NULLIF(${outlook_refresh_token}, NULL), outlook_refresh_token),
         updated_at = CURRENT_TIMESTAMP
       WHERE supabase_id = ${supabase_id}
       RETURNING *

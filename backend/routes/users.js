@@ -19,14 +19,21 @@ router.post('/upsert', async (req, res) => {
   }
 });
 
-/**
- * POST /api/users/sync-tokens
- * Updates provider tokens for a user.
- */
 router.post('/sync-tokens', async (req, res) => {
-  const { supabase_id, google_token, outlook_token } = req.body;
+  const { 
+    supabase_id, 
+    google_token, 
+    google_refresh_token, 
+    outlook_token, 
+    outlook_refresh_token 
+  } = req.body;
   try {
-    const user = await userService.syncTokens(supabase_id, { google_token, outlook_token });
+    const user = await userService.syncTokens(supabase_id, { 
+      google_token, 
+      google_refresh_token, 
+      outlook_token, 
+      outlook_refresh_token 
+    });
     res.status(200).json({ user });
   } catch (error) {
     console.error('Error in /users/sync-tokens:', error);
