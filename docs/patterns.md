@@ -11,30 +11,43 @@ Centralizes coordination logic within the `useAuth` hook (frontend) and `UserSer
 ### 3. Factory Pattern
 Responsible for instantiating the correct authentication strategy based on the provider string. This decouples the selection logic from the usage, making it easy to add new providers by simply registering a new strategy in the factory.
 
+### 4. Command Pattern (Behavioral)
+Unlike simple method calls, we have encapsulated all contact operations into standalone Command objects (`AddContactCommand`, `UpdateContactCommand`, etc.). These commands are executed through a central `CommandInvoker`. 
+- **Benefits**: This provides a pure "Command" architecture as defined by GOF, allowing for operation logging, undo/redo support, and a higher level of orchestration in `ContactService.js`.
+
 ---
 
 ## Pattern Architecture (UML)
 
 ```mermaid
-classDiagram
-    direction LR
+flowchart TB
+    subgraph Frontend ["Frontend Logic"]
+        View["React View (Contacts, Settings)"]
+        useAuth["useAuth (Controller/Mediator)"]
+        Factory["AuthStrategyFactory (Factory)"]
+        Strategy["AuthStrategy (Strategy)"]
+        
+        View --> useAuth
+        useAuth --> Factory
+        Factory --> Strategy
+    end
 
-    %% Frontend
-    class AuthView["Auth.jsx / Settings.jsx"]
-    class useAuth["useAuth (Controller)"]
-    class AuthStrategyFactory["AuthStrategyFactory (Factory)"]
-    class AuthStrategy["AuthStrategy (Strategy)"]
-    
-    AuthView ..> useAuth : calls
-    useAuth ..> AuthStrategyFactory : requests strategy
-    AuthStrategyFactory ..> AuthStrategy : creates
-    AuthStrategy <|-- GoogleStrategy
-    AuthStrategy <|-- AzureStrategy
+    subgraph Backend ["Backend Infrastructure (Command Pattern)"]
+        Router["Express Router"]
+        Service["ContactService"]
+        Invoker["CommandInvoker"]
+        AddCmd["AddContactCommand"]
+        UpdCmd["UpdateContactCommand"]
+        DelCmd["DeleteContactCommand"]
+        DB[(PostgreSQL)]
 
-    %% Backend
-    class UserRoute["users.js (Router)"]
-    class UserService["UserService (Controller)"]
+        Router --> Service
+        Service --> Invoker
+        Invoker --> AddCmd
+        Invoker --> UpdCmd
+        Invoker --> DelCmd
+        AddCmd & UpdCmd & DelCmd --> DB
+    end
 
-    useAuth ..> UserRoute : fetch API
-    UserRoute --> UserService : delegates
+    useAuth -- API Request --> Router
 ```
