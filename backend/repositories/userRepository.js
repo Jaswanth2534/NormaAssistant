@@ -27,7 +27,7 @@ class UserRepository {
   /**
    * Updates only the provider tokens for a user.
    */
-  async updateTokens(supabase_id, { google_token, google_refresh_token, outlook_token, outlook_refresh_token }) {
+  async updateTokens(supabase_id, { google_token = null, google_refresh_token = null, outlook_token = null, outlook_refresh_token = null } = {}) {
     // Definitive logic guard: Never allow the same refresh token to be saved to both slots
     if (google_refresh_token && outlook_refresh_token && google_refresh_token === outlook_refresh_token) {
       console.error(`[CRITICAL] Data corruption prevented for ${supabase_id}: Same refresh token sent for both providers!`);
