@@ -22,6 +22,12 @@ class ContactRepository {
     `;
   }
 
+  async findById(id) {
+    return await sql`
+      SELECT * FROM contacts WHERE id = ${id}
+    `;
+  }
+
   async bulkImport(contacts) {
     if (contacts.length === 0) return [];
     

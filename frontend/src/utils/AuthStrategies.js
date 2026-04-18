@@ -33,8 +33,8 @@ class GoogleAuthStrategy extends AuthStrategy {
       ...super.getOptions(),
       queryParams: {
         access_type: 'offline',
-        prompt: 'consent',
-        scope: 'openid profile email https://www.googleapis.com/auth/contacts.readonly'
+        prompt: 'select_account',
+        scope: 'openid profile email https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly'
       }
     };
   }
@@ -70,8 +70,8 @@ class AzureAuthStrategy extends AuthStrategy {
     return {
       ...super.getOptions(),
       queryParams: {
-        prompt: 'consent',
-        scope: 'openid profile email offline_access https://graph.microsoft.com/Contacts.Read'
+        prompt: 'select_account',
+        scope: 'openid profile email offline_access https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Calendars.Read'
       }
     };
   }

@@ -80,6 +80,10 @@ function App() {
             path="/contacts" 
             element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
           />
+          <Route 
+            path="/dashboard/bio/:contactId" 
+            element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
+          />
         </Routes>
       </Router>
     </ThemeProvider>

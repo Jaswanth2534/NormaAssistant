@@ -10,9 +10,15 @@ import AddContactModal from './AddContactModal';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import CSVImportModal from './CSVImportModal';
 
-export default function Contacts({ session, identities, handleLinkIdentity }) {
-  const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(false);
+export default function Contacts({ 
+  session, 
+  identities, 
+  handleLinkIdentity,
+  contacts,
+  setContacts,
+  loading,
+  onRefresh
+}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [dbTokens, setDbTokens] = useState({});
   const [activeImportProvider, setActiveImportProvider] = useState(null);
@@ -28,35 +34,20 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
   const navigate = useNavigate();
 
   useEffect(() => {
-    loadLocalContacts();
     fetchBackendTokens();
   }, []);
 
-  // Re-fetch backend metadata when identities change to keep UI in sync
   useEffect(() => {
     fetchBackendTokens();
   }, [identities]);
 
   const fetchBackendTokens = async () => {
     try {
-      const response = await fetch(`http://localhost:5000/api/users/${session.user.id}`);
+      const response = await fetch(`/api/users/${session.user.id}`);
       const userData = await response.json();
       setDbTokens(userData.user || {});
     } catch (err) {
       console.warn('Failed to fetch backend tokens:', err);
-    }
-  };
-
-  const loadLocalContacts = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`http://localhost:5000/api/contacts/${session.user.id}`);
-      const data = await response.json();
-      setContacts(data.contacts || []);
-    } catch (error) {
-      console.error('Error loading local contacts:', error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -89,7 +80,7 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
   const handleDeleteConfirm = async (id) => {
     setDeleteLoading(true);
     try {
-      const response = await fetch(`http://localhost:5000/api/contacts/${session.user.id}/${id}`, {
+      const response = await fetch(`/api/contacts/${session.user.id}/${id}`, {
         method: 'DELETE'
       });
       if (response.ok) {
@@ -108,7 +99,7 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
 
   const handleCSVImport = async (contactsToImport) => {
     try {
-      const response = await fetch('http://localhost:5000/api/contacts/import', {
+      const response = await fetch('/api/contacts/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -120,7 +111,7 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Import failed');
       
-      await loadLocalContacts();
+      await onRefresh();
     } catch (err) {
       throw err; // CSVModal will handle showing error
     }
@@ -201,7 +192,7 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <button className="btn btn-secondary" onClick={loadLocalContacts} disabled={loading} style={{ width: 'auto' }}>
+          <button className="btn btn-secondary" onClick={onRefresh} disabled={loading} style={{ width: 'auto' }}>
             <RefreshCw size={18} className={loading ? 'spin' : ''} />
           </button>
         </div>
@@ -277,11 +268,12 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
               </div>
               
               <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.5rem' }}>
-                <button className="btn btn-secondary" style={{ padding: '0.5rem', fontSize: '0.8rem' }}>
-                  Send Email
-                </button>
-                <button className="btn btn-primary" style={{ padding: '0.5rem', fontSize: '0.8rem' }}>
-                  <UserCheck size={14} /> View Bio
+                <button 
+                  className="btn btn-primary" 
+                  style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem' }}
+                  onClick={() => navigate(`/dashboard/bio/${contact.id}`)}
+                >
+                  <UserCheck size={16} /> View Bio
                 </button>
               </div>
 
@@ -309,7 +301,7 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
         provider={activeImportProvider}
         session={session}
         dbTokens={dbTokens}
-        onImport={loadLocalContacts}
+        onImport={onRefresh}
         onReAuth={handleLinkIdentity}
       />
 
@@ -320,7 +312,7 @@ export default function Contacts({ session, identities, handleLinkIdentity }) {
           setContactToEdit(null);
         }}
         session={session}
-        onAdd={loadLocalContacts}
+        onAdd={onRefresh}
         contactToEdit={contactToEdit}
       />
       <DeleteConfirmationModal 

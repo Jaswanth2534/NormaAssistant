@@ -13,15 +13,10 @@ export function useAuth(session) {
   const [successMsg, setSuccessMsg] = useState('');
 
   useEffect(() => {
-    // Only run sync once when session is first established
     if (session?.user?.id) {
-      const syncFlagKey = `sync_done_${session.user.id}`;
-      if (!window[syncFlagKey]) {
-        window[syncFlagKey] = true;
-        fetchIdentities();
-      }
+      fetchIdentities();
     }
-  }, [session?.user?.id]);
+  }, [session?.user?.id, session]);
 
   const fetchIdentities = async () => {
     const { data } = await supabase.auth.getUser();
@@ -144,9 +139,7 @@ export function useAuth(session) {
       });
       if (error) throw error;
       
-      // Success! Reset lock and refresh state
-      const syncFlagKey = `sync_done_${session.user.id}`;
-      delete window[syncFlagKey]; 
+      // Success! State will refresh on return redirect
       await fetchIdentities();
     } catch (error) {
       localStorage.removeItem('linking_provider');
@@ -166,10 +159,6 @@ export function useAuth(session) {
       if (error) throw error;
       
       await fetchIdentities();
-      
-      // Reset lock to allow re-sync if they link something else later
-      const syncFlagKey = `sync_done_${session.user.id}`;
-      delete window[syncFlagKey]; 
     } catch (error) {
       alert(`Error unlinking ${provider}: ${error.message}`);
     } finally {

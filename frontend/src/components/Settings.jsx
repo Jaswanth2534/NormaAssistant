@@ -1,15 +1,20 @@
 import React from 'react';
 import { Link2, Loader2 } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
 
-export default function Settings({ session }) {
-  const { 
-    loading, 
-    isLinked, 
-    handleLinkIdentity, 
-    handleUnlinkIdentity,
-    handleDeleteAccount 
-  } = useAuth(session);
+export default function Settings({ 
+  session, 
+  identities, 
+  loading, 
+  handleLinkIdentity, 
+  handleUnlinkIdentity,
+  handleDeleteAccount 
+}) {
+  const isLinked = (provider) => {
+    if (provider === 'azure') {
+      return identities.some(id => ['azure', 'microsoft', 'azuread'].includes(id.provider));
+    }
+    return identities.some(id => id.provider === provider);
+  };
 
   return (
     <div className="settings-section fade-in">
