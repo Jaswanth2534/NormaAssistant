@@ -1,40 +1,48 @@
+import OpenAI from 'openai';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 /**
- * AIService (Pattern: Adapter)
- * Uses Google Gemini (gemini-2.5-flash) to analyze raw interaction text.
- * Lazy-initializes so the server starts fine even without an API key.
+ * AIService (Pattern: Adapter + Strategy)
+ * 
+ * Primary: Groq Cloud (openai/gpt-4o-mini) via OpenAI-compatible SDK
+ * Fallback: Google Gemini (gemini-2.5-flash) when Groq hits rate limits
+ * 
+ * Lazy-initializes both clients so the server starts even without keys.
  */
 class AIService {
   constructor() {
-    this._genAI = null;
-    this._model = null;
+    this._groqClient = null;
+    this._geminiModel = null;
   }
 
-  /** @private */
-  _getModel() {
-    if (this._model) return this._model;
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error(
-        'AI features are not configured. Please add GEMINI_API_KEY to your backend .env file and restart the server.'
-      );
-    }
-    this._genAI = new GoogleGenerativeAI(apiKey);
-    // Use gemini-2.5-flash and ask for plain text (we parse JSON manually from the content)
-    this._model = this._genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
+  /** @private - Groq uses the OpenAI SDK pointed at Groq's endpoint */
+  _getGroqClient() {
+    if (this._groqClient) return this._groqClient;
+    const apiKey = process.env.GROQ_API_KEY;
+    if (!apiKey) throw new Error('GROQ_API_KEY not configured');
+    this._groqClient = new OpenAI({
+      apiKey,
+      baseURL: 'https://api.groq.com/openai/v1',
     });
-    return this._model;
+    return this._groqClient;
+  }
+
+  /** @private - Gemini fallback */
+  _getGeminiModel() {
+    if (this._geminiModel) return this._geminiModel;
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
+    const genAI = new GoogleGenerativeAI(apiKey);
+    this._geminiModel = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    return this._geminiModel;
   }
 
   /**
-   * Analyze raw interaction text and return structured metadata.
+   * Build the shared prompt for both providers.
+   * @private
    */
-  async analyzeInteraction(rawText, contactName = '') {
-    const model = this._getModel();
-
-    const prompt = `You are an assistant that extracts structured data from relationship interaction notes.
+  _buildPrompt(rawText, contactName) {
+    return `You are an assistant that extracts structured data from relationship interaction notes.
 
 Return ONLY a raw JSON object (no markdown, no code fences, no explanation) with these exact fields:
 {
@@ -58,33 +66,66 @@ Rules:
 Contact: ${contactName || 'Unknown'}
 Today: ${new Date().toISOString().split('T')[0]}
 Note: "${rawText}"`;
+  }
 
-    // Timeout: abort if Gemini takes more than 25 seconds
+  /**
+   * Analyze raw interaction text and return structured metadata.
+   * Tries Groq first, falls back to Gemini on rate limit (429) or error.
+   */
+  async analyzeInteraction(rawText, contactName = '') {
+    const prompt = this._buildPrompt(rawText, contactName);
     const timeoutMs = 25000;
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('AI analysis timed out. Please try again.')), timeoutMs)
-    );
 
+    // ── 1. Try Groq (Primary) ─────────────────────────────────────────────
     try {
-      const result = await Promise.race([
-        model.generateContent(prompt),
-        timeoutPromise,
-      ]);
-      const rawResponse = result.response.text().trim();
-      const cleaned = rawResponse
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      const parsed = JSON.parse(cleaned);
+      const groq = this._getGroqClient();
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Groq timed out')), timeoutMs)
+      );
+      const groqPromise = groq.chat.completions.create({
+        model: 'openai/gpt-oss-120b',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2,
+      });
+
+      const completion = await Promise.race([groqPromise, timeoutPromise]);
+      const rawResponse = completion.choices[0]?.message?.content?.trim() || '';
+      const parsed = JSON.parse(this._cleanJson(rawResponse));
+      console.log('[AIService] Groq analysis succeeded.');
       return this._normalize(parsed, rawText);
-    } catch (error) {
-      if (error.message.includes('GEMINI_API_KEY') || error.message.includes('AI features') || error.message.includes('timed out')) {
-        throw error;
-      }
-      console.error('[AIService] Gemini analysis failed:', error.message);
-      throw new Error(`AI analysis failed: ${error.message}`);
+    } catch (groqErr) {
+      // Rate limit, quota, or any error — fall through to Gemini
+      const isRateLimit = groqErr?.status === 429 || groqErr?.message?.includes('rate') || groqErr?.message?.includes('timed out');
+      console.warn(`[AIService] Groq ${isRateLimit ? 'rate-limited' : 'failed'}: ${groqErr.message}. Falling back to Gemini...`);
     }
+
+    // ── 2. Fallback to Gemini ─────────────────────────────────────────────
+    try {
+      const model = this._getGeminiModel();
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('AI analysis timed out. Please try again.')), timeoutMs)
+      );
+      const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
+      const rawResponse = result.response.text().trim();
+      const parsed = JSON.parse(this._cleanJson(rawResponse));
+      console.log('[AIService] Gemini fallback analysis succeeded.');
+      return this._normalize(parsed, rawText);
+    } catch (geminiErr) {
+      if (geminiErr.message.includes('timed out') || geminiErr.message.includes('AI features')) {
+        throw geminiErr;
+      }
+      console.error('[AIService] Both Groq and Gemini failed:', geminiErr.message);
+      throw new Error(`AI analysis failed: ${geminiErr.message}`);
+    }
+  }
+
+  /** @private — strip ```json ... ``` fences */
+  _cleanJson(raw) {
+    return raw
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
   }
 
   /** @private */
@@ -120,7 +161,7 @@ Note: "${rawText}"`;
   }
 
   isConfigured() {
-    return !!process.env.GEMINI_API_KEY;
+    return !!(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
   }
 }
 
