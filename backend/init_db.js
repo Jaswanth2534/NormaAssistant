@@ -66,6 +66,22 @@ async function initializeDB() {
     `
     console.log('✅ "interaction_tags" table created');
 
+    // 6. Create Reminders Table
+    await sql`
+      CREATE TABLE IF NOT EXISTS reminders (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+          contact_id UUID REFERENCES contacts(id) ON DELETE CASCADE,
+          type TEXT CHECK (type IN ('HEALTH', 'MANUAL', 'CALENDAR')) NOT NULL,
+          due_date TIMESTAMP WITH TIME ZONE NOT NULL,
+          description TEXT NOT NULL,
+          status TEXT DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'COMPLETED', 'DISMISSED')),
+          external_id TEXT UNIQUE, -- Useful for calendar event deduplication
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `
+    console.log('✅ "reminders" table created');
+
     console.log('🚀 Supabase Database fully initialized successfully!');
 
   } catch (error) {

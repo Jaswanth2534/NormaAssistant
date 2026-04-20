@@ -1,6 +1,8 @@
 import express from 'express';
 import interactionService from '../services/interactionService.js';
 import contactRepository from '../repositories/contactRepository.js';
+import userRepository from '../repositories/userRepository.js';
+import interactionRepository from '../repositories/interactionRepository.js';
 
 const router = express.Router();
 
@@ -11,7 +13,11 @@ const router = express.Router();
 router.get('/health/:user_id', async (req, res) => {
   const { user_id } = req.params;
   try {
-    const health = await interactionService.getRelationshipHealth(user_id);
+    const { default: userRepository } = await import('../repositories/userRepository.js');
+    const user = await userRepository.findBySupabaseId(user_id);
+    const activeUserId = user ? user.id : user_id;
+    
+    const health = await interactionService.getRelationshipHealth(activeUserId);
     res.json({ health });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -89,6 +95,26 @@ router.post('/enrich/:contact_id', async (req, res) => {
     res.json({ message: 'AI enrichment started in background.', contactId: contact_id });
   } catch (error) {
     console.error('[Enrich Route Error]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/interactions/recent/:user_id
+ * Returns the most recent interactions across all contacts.
+ */
+router.get('/recent/:user_id', async (req, res) => {
+  const { user_id } = req.params;
+  try {
+    const user = await userRepository.findBySupabaseId(user_id);
+    const activeUserId = user ? user.id : user_id;
+    console.log(`[Recent] SupabaseID: ${user_id} -> ActiveID: ${activeUserId}`);
+
+    const recent = await interactionRepository.getRecentByUserId(activeUserId, 5);
+    console.log(`[Recent] Found ${recent.length} interactions`);
+    res.json({ recent });
+  } catch (error) {
+    console.error('Recent Interactions Error:', error);
     res.status(500).json({ error: error.message });
   }
 });

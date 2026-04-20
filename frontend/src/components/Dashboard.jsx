@@ -1,11 +1,12 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { LogOut, Home, Settings as SettingsIcon, Users, Clock } from 'lucide-react';
+import { LogOut, Home, Settings as SettingsIcon, Users, Clock, RefreshCcw } from 'lucide-react';
 import Settings from './Settings';
 import Contacts from './Contacts';
 import BioView from './BioView';
 import ThemeToggle from './ThemeToggle';
+import NotificationsWidget from './NotificationsWidget';
 
 import { useAuth } from '../hooks/useAuth';
 
@@ -25,16 +26,26 @@ export default function Dashboard({ session }) {
 
   const [recentInteractions, setRecentInteractions] = React.useState([]);
   const [inactivityAlerts, setInactivityAlerts] = React.useState([]);
+  const [syncing, setSyncing] = React.useState(false);
+  const [refreshTrigger, setRefreshTrigger] = React.useState(0);
+
+  const triggerRefresh = () => setRefreshTrigger(prev => prev + 1);
 
   React.useEffect(() => {
     if (activeTab === 'home') {
       fetchDashboardStats();
+      fetchHealthStats();
     }
-  }, [activeTab]);
+  }, [activeTab, refreshTrigger]);
 
   const fetchDashboardStats = async () => {
-    // Placeholder for fetching recent interactions and alerts
-    // Actual implementation would call consolidated endpoints
+    try {
+      const response = await fetch(`/api/interactions/recent/${session.user.id}`);
+      const data = await response.json();
+      setRecentInteractions(data.recent || []);
+    } catch (err) {
+      console.error('Failed to fetch recent interactions:', err);
+    }
   };
 
   const [contacts, setContacts] = React.useState([]);
@@ -43,8 +54,31 @@ export default function Dashboard({ session }) {
 
   React.useEffect(() => {
     loadLocalContacts();
-    fetchHealthStats();
   }, [session.user.id]);
+
+  const handleGlobalSync = async () => {
+    try {
+      setSyncing(true);
+      // 1. Backend sync (Routes logic cleans up reminders and refreshes health)
+      const res = await fetch('/api/reminders/sync', { 
+        method: 'POST',
+        headers: { 'x-user-id': session.user.id }
+      });
+      
+      if (!res.ok) throw new Error('Sync failed');
+
+      // 2. Refresh local counts/UI
+      await loadLocalContacts();
+      triggerRefresh();
+      
+      alert('Dashboard synced successfully!');
+    } catch (error) {
+      console.error('Global sync failed:', error);
+      alert('Sync failed. Please check your connection.');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const loadLocalContacts = async () => {
     setLoadingContacts(true);
@@ -120,7 +154,7 @@ export default function Dashboard({ session }) {
       </aside>
 
       <main className="dashboard-main">
-        <div className="dashboard-header">
+        <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <h1>{activeTab === 'home' ? 'Dashboard' : activeTab === 'contacts' ? 'Contacts' : activeTab === 'bio' ? 'Contact Bio' : 'Settings'}</h1>
             <p style={{ color: 'var(--text-secondary)' }}>
@@ -133,6 +167,44 @@ export default function Dashboard({ session }) {
                 : 'Manage your connected accounts'}
             </p>
           </div>
+          {activeTab === 'home' && (
+            <button 
+              className={`btn btn-primary sync-btn ${syncing ? 'syncing' : ''}`}
+              onClick={handleGlobalSync} 
+              disabled={syncing}
+              style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: '0.6rem', 
+                padding: '0.6rem 1.2rem',
+                borderRadius: '50px',
+                fontWeight: '600',
+                boxShadow: '0 4px 15px rgba(13, 110, 253, 0.3)',
+                transition: 'all 0.3s ease',
+                letterSpacing: '0.3px',
+                background: 'var(--accent-gradient)',
+                border: 'none',
+                color: 'white',
+                width: 'fit-content',
+                whiteSpace: 'nowrap'
+              }}
+              onMouseEnter={(e) => {
+                 if(!syncing) {
+                   e.currentTarget.style.transform = 'translateY(-2px)';
+                   e.currentTarget.style.boxShadow = '0 6px 20px rgba(13, 110, 253, 0.4)';
+                 }
+              }}
+              onMouseLeave={(e) => {
+                 if(!syncing) {
+                   e.currentTarget.style.transform = 'none';
+                   e.currentTarget.style.boxShadow = '0 4px 15px rgba(13, 110, 253, 0.3)';
+                 }
+              }}
+            >
+              <RefreshCcw size={18} className={syncing ? 'spin' : ''} />
+              {syncing ? 'Syncing...' : 'Sync Dashboard'}
+            </button>
+          )}
         </div>
 
         {activeTab === 'home' ? (
@@ -155,12 +227,34 @@ export default function Dashboard({ session }) {
                     <h4>Recent Interactions</h4>
                   </div>
                   <div className="feed-list">
-                    <div className="empty-state">
-                      <p>No recent activity detected.</p>
-                      <button className="btn-link" onClick={() => navigate('/contacts')}>View Contacts</button>
-                    </div>
+                    {recentInteractions.length > 0 ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                        {recentInteractions.map(ri => (
+                           <div key={ri.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
+                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                               <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{ri.contact_name}</strong>
+                               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                                  {new Date(ri.date).toLocaleDateString()}
+                               </span>
+                             </div>
+                             <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }} title={ri.subject || ri.content}>
+                               <span style={{ color: 'var(--accent-color)', fontWeight: 'bold' }}>{ri.type?.toUpperCase()}:</span> {ri.subject || (ri.content?.length > 50 ? ri.content.substring(0, 50) + '...' : ri.content)}
+                             </span>
+                           </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="empty-state">
+                        <p>No recent activity detected.</p>
+                        <button className="btn-link" onClick={() => navigate('/contacts')}>View Contacts</button>
+                      </div>
+                    )}
                   </div>
                </div>
+               
+               {/* Reminders Widget */}
+               <NotificationsWidget session={session} refreshTrigger={refreshTrigger} />
+
                <div className="stat-card alert-card">
                   <div className="stat-card-header">
                     <Users size={20} className="text-warning" />
@@ -168,19 +262,26 @@ export default function Dashboard({ session }) {
                   </div>
                   <div className="feed-list">
                     {staleContacts.length > 0 ? (
-                      staleContacts.map(sc => (
-                        <div key={sc.contact_id} className="health-item stale" style={{ marginBottom: '1rem', borderLeft: '3px solid var(--warning-color)', paddingLeft: '1rem' }}>
-                          <p style={{ margin: 0, fontWeight: 'bold', color: 'var(--text-primary)' }}>{sc.contact_name}</p>
-                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Last contact: {sc.days_since} days ago</p>
-                          <button 
-                            className="btn-link" 
-                            style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}
-                            onClick={() => navigate(`/dashboard/bio/${sc.contact_id}`)}
-                          >
-                            Reach out
-                          </button>
-                        </div>
-                      ))
+                      staleContacts.map(sc => {
+                        const contact = contacts.find(c => c.id === sc.contact_id);
+                        return (
+                          <div key={sc.contact_id} className="health-item stale" style={{ marginBottom: '1rem', borderLeft: '3px solid var(--warning-color)', paddingLeft: '1rem' }}>
+                            <p style={{ margin: 0, fontWeight: 'bold', color: 'var(--text-primary)' }}>
+                              {sc.contact_name} {contact?.email && <span style={{ fontWeight: 'normal', fontSize: '0.8rem', opacity: 0.7 }}>({contact.email})</span>}
+                            </p>
+                            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                              It's been <strong>{sc.days_since} days</strong> since you last interacted with {sc.contact_name}. Time to catch up!
+                            </p>
+                            <button 
+                              className="btn-link" 
+                              style={{ fontSize: '0.8rem', marginTop: '0.4rem', padding: 0 }}
+                              onClick={() => navigate(`/dashboard/bio/${sc.contact_id}`)}
+                            >
+                              Reach out now
+                            </button>
+                          </div>
+                        );
+                      })
                     ) : (
                       <div className="health-item">
                         <div className="pulse-success"></div>
@@ -208,7 +309,7 @@ export default function Dashboard({ session }) {
               .hero-text p { font-size: 1.1rem; color: var(--text-secondary); max-width: 500px; }
               .hero-visual { opacity: 0.1; transform: rotate(-15deg); }
               
-              .dashboard-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+              .dashboard-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
               .stat-card {
                 background: var(--surface-color);
                 border: 1px solid var(--border-color);

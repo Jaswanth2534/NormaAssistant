@@ -1,6 +1,10 @@
 import interactionRepository from '../repositories/interactionRepository.js';
 import providerService from './providerService.js';
 import userRepository from '../repositories/userRepository.js';
+import { default as reminderRepository } from '../repositories/reminderRepository.js';
+import eventBus from './eventBus.js';
+import { DefaultHealthStrategy } from './healthStrategy.js';
+import ReminderFactory from './reminderFactory.js';
 
 /**
  * Interaction Sync Strategy (Pattern: Strategy)
@@ -12,15 +16,30 @@ class SyncStrategy {
 class GoogleSyncStrategy extends SyncStrategy {
   async sync(supabaseId, contact, limit) {
     const user = await userRepository.findBySupabaseId(supabaseId);
+    if (!user) throw new Error('User not found');
     const interactions = await providerService.getGoogleInteractions(supabaseId, contact.email, limit);
     const results = [];
+    const now = new Date();
+    
     for (const inter of interactions) {
-      results.push(await interactionRepository.upsert({
-        ...inter,
-        user_id: user.id,
-        contact_id: contact.id
-      }));
+      if (inter.interaction_type === 'meeting' && new Date(inter.date) > now) {
+        // Future meeting -> Reminder (Pattern: Factory)
+        const reminderData = ReminderFactory.createCalendarReminder(user.id, contact.id, inter);
+        await reminderRepository.upsert(reminderData);
+      } else {
+        // Past interaction -> Logbook
+        results.push(await interactionRepository.upsert({
+          ...inter,
+          user_id: user.id,
+          contact_id: contact.id
+        }));
+      }
     }
+
+    if (results.length > 0) {
+      eventBus.emit(eventBus.EVENTS.INTERACTION_CREATED, { userId: user.id });
+    }
+
     return results;
   }
 }
@@ -28,15 +47,29 @@ class GoogleSyncStrategy extends SyncStrategy {
 class OutlookSyncStrategy extends SyncStrategy {
   async sync(supabaseId, contact, limit) {
     const user = await userRepository.findBySupabaseId(supabaseId);
+    if (!user) throw new Error('User not found');
     const interactions = await providerService.getOutlookInteractions(supabaseId, contact.email, limit);
     const results = [];
+    const now = new Date();
+
     for (const inter of interactions) {
-      results.push(await interactionRepository.upsert({
-        ...inter,
-        user_id: user.id,
-        contact_id: contact.id
-      }));
+       if (inter.interaction_type === 'meeting' && new Date(inter.date) > now) {
+        // Future meeting -> Reminder (Pattern: Factory)
+        const reminderData = ReminderFactory.createCalendarReminder(user.id, contact.id, inter);
+        await reminderRepository.upsert(reminderData);
+      } else {
+        results.push(await interactionRepository.upsert({
+          ...inter,
+          user_id: user.id,
+          contact_id: contact.id
+        }));
+      }
     }
+
+    if (results.length > 0) {
+      eventBus.emit(eventBus.EVENTS.INTERACTION_CREATED, { userId: user.id });
+    }
+
     return results;
   }
 }
@@ -197,6 +230,7 @@ class InteractionService {
   constructor() {
     this.factory = new SyncStrategyFactory();
     this.observers = []; // Pattern: Observer
+    this.healthStrategy = new DefaultHealthStrategy(30);
     
     // Setup Chain of Responsibility
     // Threading first to group, then sanitize the results
@@ -232,6 +266,7 @@ class InteractionService {
     return await this.processingChain.process(rawInteractions);
   }
 
+
   async addManualInteraction(interaction) {
     const user = await userRepository.findBySupabaseId(interaction.user_id);
     if (!user) throw new Error('User not found');
@@ -242,6 +277,8 @@ class InteractionService {
     });
 
     // Pattern: Observer (async fire-and-forget)
+    eventBus.emit(eventBus.EVENTS.INTERACTION_CREATED, { userId: user.id });
+
     // Background enrichment is triggered immediately after save without blocking the response
     if (saved?.id && saved?.content) {
       const contactName = interaction.contact_name || '';
@@ -288,6 +325,9 @@ class InteractionService {
         tags: ai_metadata.tags || [],
       });
     }
+
+    // Pattern: Observer
+    eventBus.emit(eventBus.EVENTS.INTERACTION_CREATED, { userId: user.id });
 
     return saved;
   }
@@ -355,7 +395,7 @@ class InteractionService {
         contact_name: contact.name,
         last_interaction: lastInteractionDate,
         days_since: daysSince,
-        status: daysSince === null ? 'new' : daysSince > 14 ? 'stale' : 'healthy'
+        status: this.healthStrategy.getStatus(daysSince)
       });
     }
 

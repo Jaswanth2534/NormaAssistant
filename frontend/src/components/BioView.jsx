@@ -5,7 +5,7 @@ import {
   ArrowLeft, Mail, Calendar, StickyNote, Plus, 
   Loader2, RefreshCw, Send, Clock, Sparkles,
   Tag, User, X, ChevronDown, Search, Filter,
-  Activity
+  Activity, Bell
 } from 'lucide-react';
 
 export default function BioView({ session, identities }) {
@@ -25,6 +25,8 @@ export default function BioView({ session, identities }) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(15);
   const [selectedInteraction, setSelectedInteraction] = useState(null);
+  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
+  const [reminderForm, setReminderForm] = useState({ date: getLocalISOString(), content: '' });
 
   // Timeline view: 'raw' | 'expert'
   const [timelineView, setTimelineView] = useState('raw');
@@ -100,6 +102,11 @@ export default function BioView({ session, identities }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactName: cName }),
       }).catch(() => {}); // fire-and-forget, never block UI
+      // After loading, trigger reminder cleanup (Task: cleanup finished reminders)
+      fetch('/api/reminders/cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-id': session.user.id }
+      }).catch(() => {});
     } catch (err) {
       console.error('Failed to load bio data:', err);
     } finally {
@@ -232,6 +239,39 @@ export default function BioView({ session, identities }) {
     setExpertRawText('');
     setExpertAnalyzed(null);
     setExpertError('');
+  };
+
+  const handleReminderSave = async (e) => {
+    e.preventDefault();
+    try {
+      setSyncing(true);
+      const res = await fetch('/api/reminders', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': session.user.id
+        },
+        body: JSON.stringify({
+          contact_id: contactId,
+          type: 'MANUAL',
+          due_date: reminderForm.date,
+          description: reminderForm.content
+        }),
+      });
+      if (res.ok) {
+        setIsReminderModalOpen(false);
+        setReminderForm({ date: getLocalISOString(), content: '' });
+        alert('Reminder set successfully!');
+        await loadData(false);
+      } else {
+        const errData = await res.json();
+        alert(`Error: ${errData.error || 'Failed to set reminder'}`);
+      }
+    } catch (err) {
+      alert('Network error.');
+    } finally {
+      setSyncing(false);
+    }
   };
 
   // ─── Card view toggle ───
@@ -436,17 +476,24 @@ export default function BioView({ session, identities }) {
               >
                 <Send size={16} /> Send Email
               </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => setIsAddModalOpen(true)}
-                style={{ padding: '0.6rem 1.25rem', width: 'fit-content', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-              >
-                <Plus size={16} /> Log Interaction
-              </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setIsAddModalOpen(true)}
+                  style={{ padding: '0.6rem 1.25rem', width: 'fit-content', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Plus size={16} /> Log Interaction
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setIsReminderModalOpen(true)}
+                  style={{ padding: '0.6rem 1.25rem', width: 'fit-content', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem', border: '1px solid var(--accent-color)', color: 'var(--accent-color)' }}
+                >
+                  <Bell size={16} /> Set Reminder
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
       {/* INTERACTION HEATMAP */}
       <div style={{ padding: '0 2.5rem' }}>
@@ -960,6 +1007,54 @@ export default function BioView({ session, identities }) {
                   )}
                 </div>
               )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── SET REMINDER MODAL ── */}
+      {isReminderModalOpen && createPortal(
+        <div className="modal-overlay" onClick={() => setIsReminderModalOpen(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '500px', width: '100%', padding: '0' }}>
+            <div style={{ padding: '2rem 2rem 1.5rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1.4rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <Bell size={20} color="var(--accent-color)" /> Set Future Reminder
+              </h3>
+              <button className="btn-close" onClick={() => setIsReminderModalOpen(false)}><X size={20} /></button>
+            </div>
+            
+            <div style={{ padding: '2rem' }}>
+              <form onSubmit={handleReminderSave}>
+                <div className="form-group">
+                  <label>Reminder Date & Time</label>
+                  <input 
+                    type="datetime-local" 
+                    className="form-control" 
+                    value={reminderForm.date} 
+                    onChange={e => setReminderForm({ ...reminderForm, date: e.target.value })} 
+                    required 
+                    min={getLocalISOString()}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Description / Task</label>
+                  <textarea 
+                    className="form-control" 
+                    rows="4" 
+                    required 
+                    value={reminderForm.content} 
+                    onChange={e => setReminderForm({ ...reminderForm, content: e.target.value })} 
+                    placeholder="e.g., Follow up on the proposal sent today"
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setIsReminderModalOpen(false)} style={{ flex: 1 }}>Cancel</button>
+                  <button type="submit" className="btn btn-primary" style={{ flex: 2 }} disabled={syncing}>
+                    {syncing ? <><Loader2 size={16} className="spin" /> Setting...</> : 'Set Reminder'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>,

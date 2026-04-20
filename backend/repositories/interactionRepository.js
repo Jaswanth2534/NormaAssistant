@@ -74,6 +74,17 @@ class InteractionRepository {
     return result;
   }
 
+  async getRecentByUserId(userId, limit = 5) {
+    return await sql`
+      SELECT i.*, c.name as contact_name, c.email as contact_email
+      FROM interactions i
+      JOIN contacts c ON i.contact_id = c.id
+      WHERE i.user_id = ${userId}
+      ORDER BY i.date DESC
+      LIMIT ${limit}
+    `;
+  }
+
   async delete(id) {
     await sql`DELETE FROM interactions WHERE id = ${id}`;
   }

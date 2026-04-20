@@ -16,8 +16,8 @@ class ContactService {
   async getUserContacts(user_id) {
     if (!user_id) throw new Error('User ID is required');
     const user = await userRepository.findBySupabaseId(user_id);
-    if (!user) throw new Error(`User not found for Supabase ID: ${user_id}`);
-    return await this.repository.getContactsByUserId(user.id);
+    const activeId = user ? user.id : user_id;
+    return await this.repository.getContactsByUserId(activeId);
   }
 
   async importContacts(user_id, contacts) {
