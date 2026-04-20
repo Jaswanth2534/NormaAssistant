@@ -10,7 +10,7 @@ class InteractionRepository {
     const dbData = {
       user_id: interaction.user_id,
       contact_id: interaction.contact_id,
-      type: (interaction.interaction_type || interaction.type || 'note').toUpperCase(),
+      type: (interaction.interaction_type || interaction.type || 'note').toLowerCase(),
       subject: interaction.subject || interaction.content?.substring(0, 100) || '(No Subject)',
       content: interaction.content || '',
       date: interaction.date || new Date().toISOString(),
@@ -34,7 +34,7 @@ class InteractionRepository {
     const dbData = {
       user_id: interaction.user_id,
       contact_id: interaction.contact_id,
-      type: (interaction.interaction_type || interaction.type || 'note').toUpperCase(),
+      type: (interaction.interaction_type || interaction.type || 'note').toLowerCase(),
       subject: interaction.subject || interaction.content?.substring(0, 100) || '(No Subject)',
       content: interaction.content || '',
       date: interaction.date || new Date().toISOString(),
@@ -76,6 +76,51 @@ class InteractionRepository {
 
   async delete(id) {
     await sql`DELETE FROM interactions WHERE id = ${id}`;
+  }
+
+  /**
+   * Update an interaction with AI-generated metadata.
+   * Called after background enrichment completes.
+   */
+  async updateAiMetadata(id, { ai_metadata, ai_status, tags }) {
+    const [result] = await sql`
+      UPDATE interactions
+      SET
+        ai_metadata = ${sql.json(ai_metadata)},
+        ai_status = ${ai_status || 'enriched'},
+        tags = ${tags || []}
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    return result;
+  }
+
+  /**
+   * Find all interactions for a user across all contacts (for expert view).
+   */
+  async findByUserId(userId) {
+    return await sql`
+      SELECT interactions.*, contacts.name AS contact_name
+      FROM interactions
+      JOIN contacts ON interactions.contact_id = contacts.id
+      WHERE interactions.user_id = ${userId}
+      ORDER BY interactions.date DESC
+    `;
+  }
+
+  /**
+   * Find all un-enriched interactions for a contact (for background processing after sync).
+   */
+  async findRawByContactId(contactId) {
+    return await sql`
+      SELECT * FROM interactions
+      WHERE contact_id = ${contactId}
+        AND (ai_status = 'raw' OR ai_status IS NULL)
+        AND content IS NOT NULL
+        AND LENGTH(content) > 10
+      ORDER BY date DESC
+      LIMIT 20
+    `;
   }
 }
 

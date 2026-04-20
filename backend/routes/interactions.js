@@ -19,8 +19,84 @@ router.get('/health/:user_id', async (req, res) => {
 });
 
 /**
+ * POST /api/interactions/analyze
+ * Task 5: Analyze raw text with AI (no save). Returns structured metadata.
+ * Used by the Expert Log "Analyze" button.
+ */
+router.post('/analyze', async (req, res) => {
+  const { rawText, contactName } = req.body;
+  if (!rawText || rawText.trim().length < 6) {
+    return res.status(400).json({
+      error: 'Text is too short to analyze. Please write at least a sentence describing what happened.',
+    });
+  }
+  try {
+    const metadata = await interactionService.analyzeText(rawText, contactName || '');
+    res.json({ metadata });
+  } catch (error) {
+    console.error('[Analyze Route Error]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/interactions/ai-save
+ * Task 5: Save an Expert Log interaction with user-reviewed AI metadata.
+ */
+router.post('/ai-save', async (req, res) => {
+  const { user_id, contact_id, rawText, ai_metadata, date } = req.body;
+  if (!user_id || !contact_id || !rawText) {
+    return res.status(400).json({ error: 'Missing required fields: user_id, contact_id, rawText.' });
+  }
+  try {
+    const interaction = await interactionService.addAIInteraction({
+      user_id,
+      contact_id,
+      interaction_type: ai_metadata?.interactionType || 'note',
+      subject: ai_metadata?.summary || rawText.substring(0, 100),
+      content: rawText,
+      date: (ai_metadata?.detectedDate) || date || new Date().toISOString(),
+      external_id: null,
+      ai_metadata,
+    });
+    res.json({ interaction });
+  } catch (error) {
+    console.error('[AI-Save Route Error]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/interactions/enrich/:contact_id
+ * Task 5: Trigger background AI enrichment for ALL raw (un-enriched) interactions
+ * of a contact. Called on page load so existing interactions also get enriched.
+ */
+router.post('/enrich/:contact_id', async (req, res) => {
+  const { contact_id } = req.params;
+  const { contactName } = req.body;
+
+  if (!process.env.GEMINI_API_KEY) {
+    return res.json({ message: 'AI not configured. Skipping enrichment.', count: 0 });
+  }
+
+  try {
+    const [contact] = await contactRepository.findById(contact_id);
+    const name = contactName || contact?.name || '';
+    // Fire-and-forget enrichment — respond immediately
+    interactionService.enrichContactInteractions(contact_id, name).catch(err => {
+      console.error('[Enrich Route Error]', err.message);
+    });
+    res.json({ message: 'AI enrichment started in background.', contactId: contact_id });
+  } catch (error) {
+    console.error('[Enrich Route Error]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * GET /api/interactions/:contact_id?supabase_id=...&sync=true
  * Returns chronological timeline for a contact.
+ * If provider sync fails (e.g. expired OAuth token), returns existing DB data gracefully.
  */
 router.get('/:contact_id', async (req, res) => {
   const { contact_id } = req.params;
@@ -31,22 +107,46 @@ router.get('/:contact_id', async (req, res) => {
     const [contact] = await contactRepository.findById(contact_id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
 
-    // 2. Fetch and optionally sync interactions
-    const interactions = await interactionService.getInteractions(supabase_id, contact, sync === 'true');
-    res.json({ interactions });
+    let interactions = [];
+    let syncError = null;
+
+    // 2. Attempt provider sync — but NEVER crash the response if it fails
+    if (sync === 'true') {
+      try {
+        interactions = await interactionService.getInteractions(supabase_id, contact, true);
+      } catch (syncErr) {
+        syncError = syncErr.message;
+        console.warn(`[Sync Warning] Provider sync failed for contact ${contact_id}: ${syncErr.message}`);
+        // Fall back to reading directly from DB
+        interactions = await interactionService.getInteractions(supabase_id, contact, false);
+      }
+    } else {
+      interactions = await interactionService.getInteractions(supabase_id, contact, false);
+    }
+
+    // 3. Task 5: Trigger background AI enrichment after sync (fire-and-forget)
+    if (sync === 'true' && process.env.GEMINI_API_KEY && !syncError) {
+      interactionService.enrichContactInteractions(contact_id, contact.name).catch(err => {
+        console.error('[Sync Enrichment Error]', err.message);
+      });
+    }
+
+    res.json({ interactions, syncError });
   } catch (error) {
     console.error('Interactions Route Error:', error);
     res.status(500).json({ error: error.message });
   }
 });
 
+
 /**
  * POST /api/interactions
- * Add a manual interaction (meeting, note).
+ * Add a manual interaction (Quick Log).
+ * Background AI enrichment is triggered automatically in the service.
  */
 router.post('/', async (req, res) => {
   console.log('[DEBUG] POST /api/interactions body:', req.body);
-  const { user_id, contact_id, interaction_type, subject, content, date } = req.body;
+  const { user_id, contact_id, interaction_type, subject, content, date, contact_name } = req.body;
   try {
     const interaction = await interactionService.addManualInteraction({
       user_id,
@@ -55,7 +155,8 @@ router.post('/', async (req, res) => {
       subject: subject || (interaction_type === 'note' ? 'Manual Note' : 'Meeting'),
       content,
       date: date || new Date().toISOString(),
-      external_id: null
+      external_id: null,
+      contact_name: contact_name || '',
     });
     res.json({ interaction });
   } catch (error) {
@@ -67,13 +168,11 @@ router.post('/', async (req, res) => {
 /**
  * POST /api/interactions/dedup/:contact_id
  * Remove duplicate interactions (same subject + date) for a contact.
- * Keeps the record with the lowest ID.
  */
 router.post('/dedup/:contact_id', async (req, res) => {
   const { contact_id } = req.params;
   try {
     const sql = (await import('../db.js')).default;
-    // Delete rows that are not the "first" (by creation order via ctid) per subject+date+type
     const result = await sql`
       DELETE FROM interactions
       WHERE contact_id = ${contact_id}

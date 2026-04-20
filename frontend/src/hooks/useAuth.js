@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import { authStrategyFactory } from '../utils/AuthStrategies';
 
@@ -12,6 +12,8 @@ export function useAuth(session) {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  const fetchingRef = useRef(false);
+
   useEffect(() => {
     if (session?.user?.id) {
       fetchIdentities();
@@ -19,14 +21,29 @@ export function useAuth(session) {
   }, [session?.user?.id, session]);
 
   const fetchIdentities = async () => {
-    const { data } = await supabase.auth.getUser();
-    if (data?.user) {
-      if (data.user.identities) {
-        setIdentities(data.user.identities);
+    if (fetchingRef.current) return;
+    fetchingRef.current = true;
+    
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      if (error) {
+        if (error.name === 'NavigatorLockAcquireTimeoutError' || error.message.includes('Lock')) {
+          console.warn('Supabase auth lock contention caught, will skip this cycle:', error.message);
+          return;
+        }
+        throw error;
       }
       
-      // Auto-upsert to ensure user exists in local DB for foreign keys
-      await upsertUserToDB(data.user);
+      if (data?.user) {
+        if (data.user.identities) {
+          setIdentities(data.user.identities);
+        }
+        await upsertUserToDB(data.user);
+      }
+    } catch (err) {
+      console.error('fetchIdentities error:', err);
+    } finally {
+      fetchingRef.current = false;
     }
   };
 

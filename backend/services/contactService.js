@@ -1,4 +1,5 @@
 import contactRepository from '../repositories/contactRepository.js';
+import userRepository from '../repositories/userRepository.js';
 import { 
   AddContactCommand, 
   UpdateContactCommand, 
@@ -14,16 +15,20 @@ class ContactService {
 
   async getUserContacts(user_id) {
     if (!user_id) throw new Error('User ID is required');
-    return await this.repository.getContactsByUserId(user_id);
+    const user = await userRepository.findBySupabaseId(user_id);
+    const resolvedId = user ? user.id : user_id;
+    return await this.repository.getContactsByUserId(resolvedId);
   }
 
   async importContacts(user_id, contacts) {
     if (!user_id) throw new Error('User ID is required');
+    const user = await userRepository.findBySupabaseId(user_id);
+    const resolvedId = user ? user.id : user_id;
     
     const enriched = contacts.map(c => ({
       ...c,
       name: c.name || c.email || 'Unknown Contact',
-      user_id,
+      user_id: resolvedId,
       source: c.source || 'imported'
     }));
 
@@ -31,18 +36,24 @@ class ContactService {
   }
 
   async addManualContact(user_id, contactData) {
-    const command = new AddContactCommand(this, user_id, contactData);
+    const user = await userRepository.findBySupabaseId(user_id);
+    const resolvedId = user ? user.id : user_id;
+    const command = new AddContactCommand(this, resolvedId, contactData);
     return await this.invoker.executeCommand(command);
   }
 
   async updateContact(user_id, contact_id, contactData) {
     if (!user_id || !contact_id) throw new Error('IDs are required');
-    const command = new UpdateContactCommand(this, user_id, contact_id, contactData);
+    const user = await userRepository.findBySupabaseId(user_id);
+    const resolvedId = user ? user.id : user_id;
+    const command = new UpdateContactCommand(this, resolvedId, contact_id, contactData);
     return await this.invoker.executeCommand(command);
   }
 
   async deleteContact(user_id, contact_id) {
-    const command = new DeleteContactCommand(this, user_id, contact_id);
+    const user = await userRepository.findBySupabaseId(user_id);
+    const resolvedId = user ? user.id : user_id;
+    const command = new DeleteContactCommand(this, resolvedId, contact_id);
     return await this.invoker.executeCommand(command);
   }
 }

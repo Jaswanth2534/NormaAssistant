@@ -191,6 +191,7 @@ class SanitizeFilter extends InteractionFilter {
 }
 
 import contactRepository from '../repositories/contactRepository.js';
+import aiService from './aiService.js';
 
 class InteractionService {
   constructor() {
@@ -235,14 +236,111 @@ class InteractionService {
     const user = await userRepository.findBySupabaseId(interaction.user_id);
     if (!user) throw new Error('User not found');
     
-    return await interactionRepository.create({
+    const saved = await interactionRepository.create({
       ...interaction,
       user_id: user.id
     });
+
+    // Pattern: Observer (async fire-and-forget)
+    // Background enrichment is triggered immediately after save without blocking the response
+    if (saved?.id && saved?.content) {
+      const contactName = interaction.contact_name || '';
+      this._enrichInBackground(saved.id, saved.content, contactName);
+    }
+
+    return saved;
+  }
+
+  /**
+   * Analyze raw text via AI (no save) — used by the Expert Log "Analyze" button.
+   * Pattern: Strategy (AILogStrategy)
+   * @param {string} rawText
+   * @param {string} contactName
+   * @returns {Promise<InteractionMetadata>}
+   */
+  async analyzeText(rawText, contactName = '') {
+    if (!rawText || rawText.trim().length < 5) {
+      throw new Error('Text too short to analyze. Please write more detail.');
+    }
+    return await aiService.analyzeInteraction(rawText.trim(), contactName);
+  }
+
+  /**
+   * Save an AI-assisted interaction (Expert Log mode).
+   * This stores the final, user-reviewed AI structured content.
+   */
+  async addAIInteraction(interaction) {
+    const user = await userRepository.findBySupabaseId(interaction.user_id);
+    if (!user) throw new Error('User not found');
+
+    const { ai_metadata, ...baseInteraction } = interaction;
+
+    const saved = await interactionRepository.create({
+      ...baseInteraction,
+      user_id: user.id,
+      subject: ai_metadata?.summary || baseInteraction.subject,
+    });
+
+    if (saved?.id && ai_metadata) {
+      await interactionRepository.updateAiMetadata(saved.id, {
+        ai_metadata,
+        ai_status: 'enriched',
+        tags: ai_metadata.tags || [],
+      });
+    }
+
+    return saved;
+  }
+
+  /**
+   * Trigger background AI enrichment for all raw interactions of a contact.
+   * Called after Sync Now to enrich newly fetched emails/events.
+   */
+  async enrichContactInteractions(contactId, contactName = '') {
+    const rawList = await interactionRepository.findRawByContactId(contactId);
+    console.log(`[AI Enrichment] Found ${rawList.length} raw interactions for contact ${contactId}`);
+    for (const interaction of rawList) {
+      this._enrichInBackground(interaction.id, interaction.content, contactName);
+    }
+  }
+
+  /**
+   * Internal: fire-and-forget AI enrichment.
+   * @private
+   */
+  _enrichInBackground(id, content, contactName) {
+    // Mark as pending immediately so we don't retry it concurrently
+    interactionRepository.updateAiMetadata(id, {
+      ai_metadata: null,
+      ai_status: 'pending',
+      tags: [],
+    }).catch(() => {}); // silent if fails
+
+    // Async enrichment (does not block caller)
+    aiService.analyzeInteraction(content, contactName)
+      .then(metadata => {
+        return interactionRepository.updateAiMetadata(id, {
+          ai_metadata: metadata,
+          ai_status: 'enriched',
+          tags: metadata.tags || [],
+        });
+      })
+      .then(() => console.log(`[AI] Enriched interaction ${id}`))
+      .catch(err => {
+        console.error(`[AI] Enrichment failed for ${id}:`, err.message);
+        // Roll back to raw so it can be retried later
+        interactionRepository.updateAiMetadata(id, {
+          ai_metadata: null,
+          ai_status: 'raw',
+          tags: [],
+        }).catch(() => {});
+      });
   }
 
   async getRelationshipHealth(userId) {
-    const contacts = await contactRepository.findByUserId(userId);
+    const user = await userRepository.findBySupabaseId(userId);
+    const resolvedId = user ? user.id : userId;
+    const contacts = await contactRepository.getContactsByUserId(resolvedId);
     const healthStats = [];
 
     for (const contact of contacts) {
