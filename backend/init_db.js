@@ -28,13 +28,14 @@ async function initializeDB() {
       CREATE TABLE IF NOT EXISTS contacts (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-          first_name TEXT NOT NULL,
-          last_name TEXT,
+          name TEXT NOT NULL,
           email TEXT,
+          phone TEXT,
           company TEXT,
-          position TEXT,
-          last_contacted_at TIMESTAMP WITH TIME ZONE,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+          source TEXT NOT NULL,
+          provider_id TEXT,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `
     console.log('✅ "contacts" table created');
