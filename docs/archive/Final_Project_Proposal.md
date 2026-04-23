@@ -1,4 +1,4 @@
-# Project Proposal: Nexus – The Intelligent Context-Aware Relationship Manager
+# Project Proposal: NORMA – The Intelligent Context-Aware Relationship Manager
 
 ## 1. Description of the Use Case
 

@@ -15,7 +15,7 @@ Norma is a context-aware relationship manager designed to automate the capture a
 
 5.  **Dual-Provider AI Enrichment**: Automatically generates tags and summaries from interactions using a **Groq-Primary, Gemini-Fallback** strategy to ensure high-speed analysis and reliability.
 
-6.  **Semantic Search & Answer Assistant**: A natural language search engine powered by `pgvector`, allowing users to query their history using conversational English (e.g., "Find my budget talk in March").
+6.  **Semantic Search & Chatbot Assistant**: A natural language search engine and conversational chatbot powered by `pgvector`, allowing users to query history and receive intelligent answers based on past interactions.
 
 7.  **Automated Notification Engine**: A background service that tracks relationship health, providing customizable follow-up reminders and smart inactivity alerts to maintain network engagement.
 ---
@@ -37,6 +37,8 @@ The following requirements drove specific architectural design decisions:
 
 *   **3: Context-Aware Retrieval**: The need for semantic searching required the integration of **Vectorized Storage** directly within the relational database layer, rather than utilizing a separate keyword-only index.
 
+---
+
 ### 1.4 Subsystem Overview
 
 *  **1. Identity and Security Subsystem**
@@ -51,8 +53,8 @@ The following requirements drove specific architectural design decisions:
 
 *  **3. Interaction Management Subsystem**
     * **Role**: Manages the logging, retrieval, and organization of user interactions.
-    * **Functionality**: Implements a robust **Sync Engine** to aggregate data from multiple sources (emails, calendar events, manual logs) into a unified chronological timeline; supports dual-entry log modes and provide semantic search capabilities.
-    * **Key Components**: Interaction timeline, Sync Strategies, Quick Log interface, Expert Log interface, semantic search engine, pgvector integration.
+    * **Functionality**: Implements a robust **Sync Engine** to aggregate data from multiple sources into a unified chronological timeline; supports dual-entry log modes and provides a **Context-Aware Chatbot** for querying interaction history.
+    * **Key Components**: Interaction timeline, Sync Strategies, Quick Log interface, Expert Log interface, **Chatbot Interface**, pgvector integration.
 
 *  **4. AI Enrichment Subsystem**
     * **Role**: Automates the categorization and enrichment of interaction data using AI.
@@ -67,4 +69,45 @@ The following requirements drove specific architectural design decisions:
 ---
 ---
 
-## Task 2:  Architecture Framework
+## Task 2:  Architecture Framework 
+
+### 2.1 Stakeholder Identification 
+
+Stakeholder and their primary concerns and the architectural viewpoints used to address them:
+
+
+| Stakeholder | Main Concerns | How the Architecture Solves It |
+| :--- | :--- | :--- |
+| **End Users** | Data privacy, automated syncing, and precise search retrieval via Chatbot. | **Functional View**: Uses AI to automatically tag notes and `pgvector` to find them using natural language via the Search Assistant. |
+| **Developers** | Maintainability, extensibility, and decoupled integration logic.| **Modular View**: Uses a "swappable" design (Strategy Pattern) so new features can be added without breaking the core. |
+| **Security Team** | Secure OAuth lifecycle handling and 100% data isolation.| **Security View**: Uses secure token rotation and strict database rules to keep every user's data completely separate. |
+| **Infrastructure Lead** | Performance, scalability, and API cost optimization. | **Execution View**: Leverages high-speed direct DB connections and a dual-AI fallback strategy to optimize processing costs and maintain system availability. |
+
+---
+
+### 2.2 Major Design Decisions (ADRs)
+
+#### ADR 1: Direct PostgreSQL Integration (No ORM)
+*   **Status**: Accepted
+*   **Context**: During our initial setup, we looked at a few different stacks like MERN and Next.js. We ultimately decided to work  on the **PERN stack**, but we had a discussion about whether or not to use an ORM like drizzle or Prisma.
+*   **Decision**: We decided to bypass heavy ORMs and instead used the `postgres.js` driver to talk directly to our database.
+*   **Rationale**: 
+    - **Total Control**: We wanted full transparency over how our data is handled. By using direct SQL, we avoid the use of an ORM and know exactly what is happening in every query.
+    - **Speed & Performance**: One of our main goals was a **sub-500ms** response time for the timeline. Bypassing an ORM's abstraction layer keeps the system lean and fast.
+    - **Native Features**: We needed to use specialized PostgreSQL features like **pgvector** for our AI search and **JSONB** for our interaction metadata. Working with raw SQL makes using these native operators much easier than using an ORM.
+*   **Consequences**: 
+    - *Positive*: We have extremely fast queries and can easily use the latest Postgres features.
+    - *Negative*: We have to manage our own SQL schemas and write our own migrations manually.
+
+
+
+#### ADR 2: Supabase Authentication for Managed Account Linking
+*   **Status**: Accepted
+*   **Context**: We needed a secure way to handle user accounts and, more importantly, a reliable way to link external Google and Outlook identities to a single Norma profile for interaction syncing.
+*   **Decision**: We chose to use **Supabase Auth** instead of implementing a manual JWT and OAuth flow from scratch.
+*   **Rationale**: 
+    - **Simplified Account Linking**: Supabase provides built-in support for linking multiple OAuth providers to a single user ID. This saved us from writing complex manual logic for merging identities across different platforms.
+    - **Security & Maintenance**: By using a managed service, we don't have to manage low-level security details like password hashing, multi-factor authentication, or session management ourselves.
+*   **Consequences**: 
+    - *Positive*: We have a robust, secure auth system that handles multi-provider linking out of the box.
+    - *Negative*: We are dependent on the Supabase ecosystem for auth, although our core data remains portable in standard PostgreSQL.

@@ -1,4 +1,4 @@
-# Nexus – Feature Implementation Guide
+# NORMA – Feature Implementation Guide
 
 ## Recommended Tech Stack (PERN Stack + AI)
 This tech stack combines the robust relational data integrity of PostgreSQL with a decoupled frontend and backend ecosystem, perfectly supporting complex AI integrations and scalable architectures.
