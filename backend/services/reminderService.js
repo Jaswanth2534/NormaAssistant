@@ -14,6 +14,8 @@ class ReminderService {
        // We still trigger a background check here for consistency, 
        // but the logic is now encapsulated in healthAlertService.
        await healthAlertService.checkAndGenerateHealthReminders(userId);
+       // Cleanup stale reminders so they don't appear before a sync
+       await this.cleanupStaleReminders(userId);
     } catch (e) {
        console.error('[ReminderService] Background check failed:', e.message);
     }
