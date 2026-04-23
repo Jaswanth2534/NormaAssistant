@@ -84,29 +84,55 @@ export default function BioView({ session, identities }) {
   };
 
   const loadData = async (forceSync = false) => {
-    if (forceSync) setSyncing(true);
-    else setLoading(true);
     try {
-      const cRes = await fetch(`/api/contacts/${session.user.id}`);
+      if (loading) setLoading(true);
+      const t0 = performance.now();
+
+      // 1. Initial Fast Fetch: Load from Database in parallel
+      const [cRes, iRes] = await Promise.all([
+        fetch(`/api/contacts/${session.user.id}`),
+        fetch(`/api/interactions/${contactId}?supabase_id=${session.user.id}&sync=false`)
+      ]);
+
+      const t1 = performance.now();
+
       const cData = await cRes.json();
+      const iData = await iRes.json();
+
       const found = cData.contacts.find(c => c.id === contactId);
       setContact(found);
-      const iRes = await fetch(`/api/interactions/${contactId}?supabase_id=${session.user.id}&sync=${forceSync}`);
-      const iData = await iRes.json();
       setInteractions(iData.interactions || []);
 
-      // Task 5: Trigger AI enrichment for all raw/old interactions on every page load
+      const t2 = performance.now();
+      console.log(`[Timer Frontend] loadData sync=false:
+  Network Wait: ${(t1 - t0).toFixed(0)} ms
+  JSON + React State: ${(t2 - t1).toFixed(0)} ms
+  Total block: ${(t2 - t0).toFixed(0)} ms`);
+
+      // Unblock UI immediately
+      setLoading(false);
+
+      // Task 5: Background AI enrichment & Reminder Cleanup
       const cName = found?.name || '';
       fetch(`/api/interactions/enrich/${contactId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactName: cName }),
-      }).catch(() => {}); // fire-and-forget, never block UI
-      // After loading, trigger reminder cleanup (Task: cleanup finished reminders)
+      }).catch(() => {});
+      
       fetch('/api/reminders/cleanup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-user-id': session.user.id }
       }).catch(() => {});
+
+      // 2. Background Provider Sync
+      if (forceSync) {
+        setSyncing(true);
+        const syncRes = await fetch(`/api/interactions/${contactId}?supabase_id=${session.user.id}&sync=true`);
+        const syncData = await syncRes.json();
+        // Update interactions seamlessly
+        setInteractions(syncData.interactions || []);
+      }
     } catch (err) {
       console.error('Failed to load bio data:', err);
     } finally {

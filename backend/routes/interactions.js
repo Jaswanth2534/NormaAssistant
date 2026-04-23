@@ -127,28 +127,36 @@ router.get('/recent/:user_id', async (req, res) => {
 router.get('/:contact_id', async (req, res) => {
   const { contact_id } = req.params;
   const { supabase_id, sync } = req.query;
+  const tStart = Date.now();
 
   try {
-    // 1. Fetch contact to get email and user_id context
-    const [contact] = await contactRepository.findById(contact_id);
-    if (!contact) return res.status(404).json({ error: 'Contact not found' });
-
     let interactions = [];
     let syncError = null;
+    let fallbackContact = { id: contact_id }; // Mock contact for sync=false
 
-    // 2. Attempt provider sync — but NEVER crash the response if it fails
     if (sync === 'true') {
+      // 1. Fetch contact to get email and user_id context (Only needed for full sync)
+      const [contact] = await contactRepository.findById(contact_id);
+      if (!contact) return res.status(404).json({ error: 'Contact not found' });
+
       try {
         interactions = await interactionService.getInteractions(supabase_id, contact, true);
       } catch (syncErr) {
         syncError = syncErr.message;
         console.warn(`[Sync Warning] Provider sync failed for contact ${contact_id}: ${syncErr.message}`);
         // Fall back to reading directly from DB
-        interactions = await interactionService.getInteractions(supabase_id, contact, false);
+        interactions = await interactionService.getInteractions(supabase_id, fallbackContact, false);
       }
     } else {
-      interactions = await interactionService.getInteractions(supabase_id, contact, false);
+      // 2. Fast Path: Read from DB immediately without fetching contact details
+      const tServiceStart = Date.now();
+      interactions = await interactionService.getInteractions(supabase_id, fallbackContact, false);
+      const tServiceEnd = Date.now();
+      console.log(`[Timer Backend] getInteractions (DB + processing) took: ${tServiceEnd - tServiceStart}ms`);
     }
+
+    const tEnd = Date.now();
+    console.log(`[Timer Backend] Total sync=${sync} request processed in: ${tEnd - tStart}ms`);
 
     // 3. Task 5: Trigger background AI enrichment after sync (fire-and-forget)
     if (sync === 'true' && process.env.GEMINI_API_KEY && !syncError) {

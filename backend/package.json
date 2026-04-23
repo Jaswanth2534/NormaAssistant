@@ -24,9 +24,9 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "openai": "^6.34.0",
     "node-cron": "^4.2.1",
     "nodemailer": "^8.0.5",
+    "openai": "^6.34.0",
     "postgres": "^3.4.9"
   }
 }
