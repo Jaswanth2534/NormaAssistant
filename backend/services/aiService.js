@@ -12,7 +12,20 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 class AIService {
   constructor() {
     this._groqClient = null;
+    this._grokClient = null;
     this._geminiModel = null;
+  }
+
+  /** @private - xAI Grok (OpenAI-compatible) */
+  _getGrokClient() {
+    if (this._grokClient) return this._grokClient;
+    const apiKey = process.env.GROK_API_KEY;
+    if (!apiKey) throw new Error('GROK_API_KEY not configured');
+    this._grokClient = new OpenAI({
+      apiKey,
+      baseURL: process.env.GROK_BASE_URL || 'https://api.x.ai/v1',
+    });
+    return this._grokClient;
   }
 
   /** @private - Groq uses the OpenAI SDK pointed at Groq's endpoint */
@@ -83,7 +96,7 @@ Note: "${rawText}"`;
         setTimeout(() => reject(new Error('Groq timed out')), timeoutMs)
       );
       const groqPromise = groq.chat.completions.create({
-        model: 'openai/gpt-oss-120b',
+        model: 'llama-3.3-70b-versatile',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.2,
       });
@@ -116,6 +129,95 @@ Note: "${rawText}"`;
       }
       console.error('[AIService] Both Groq and Gemini failed:', geminiErr.message);
       throw new Error(`AI analysis failed: ${geminiErr.message}`);
+    }
+  }
+
+  /**
+   * Create embedding vector for semantic search.
+   * Primary: Grok/xAI embedding endpoint
+   * Fallback: Groq embedding endpoint if available
+   */
+  async createSearchEmbedding(inputText) {
+    const text = String(inputText || '').trim();
+    if (!text) throw new Error('Embedding input cannot be empty');
+
+    const embeddingModel = process.env.GROK_EMBEDDING_MODEL || 'text-embedding-3-small';
+
+    try {
+      const grok = this._getGrokClient();
+      const res = await grok.embeddings.create({
+        model: embeddingModel,
+        input: text,
+      });
+      const vector = res?.data?.[0]?.embedding;
+      if (!Array.isArray(vector) || vector.length === 0) {
+        throw new Error('Invalid embedding vector from Grok');
+      }
+      return vector;
+    } catch (grokErr) {
+      // Silently fall through to Gemini since Grok is intentionally unconfigured
+    }
+
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const embedModel = genAI.getGenerativeModel({ model: "gemini-embedding-2" });
+      const result = await embedModel.embedContent({
+        content: { role: 'user', parts: [{ text }] },
+        outputDimensionality: 768
+      });
+      if (!result?.embedding?.values) {
+        throw new Error('Invalid embedding vector from Gemini');
+      }
+      return result.embedding.values;
+    } catch (geminiErr) {
+      throw new Error(`Embedding generation failed: ${geminiErr.message}`);
+    }
+  }
+
+  /**
+   * Generate concise conversational answer grounded by search results.
+   */
+  async answerSearchQuestion({ question, results }) {
+    const safeResults = Array.isArray(results) ? results.slice(0, 8) : [];
+    if (safeResults.length === 0) {
+      return 'I could not find matching interactions. Try broader wording or remove filters.';
+    }
+
+    const context = safeResults.map((r, idx) => ({
+      idx: idx + 1,
+      contact: r.contact_name,
+      type: r.type,
+      date: r.date,
+      subject: r.subject || r.summary || '',
+      summary: r.summary || (r.content || '').slice(0, 240),
+      tags: r.tags || [],
+      similarity: r.similarity,
+    }));
+
+    const prompt = `You are Norma search assistant. Answer ONLY from provided search results.
+If evidence is weak, say so briefly. Keep the answer under 120 words and practical.
+
+Question: ${question}
+Results JSON: ${JSON.stringify(context)}`;
+
+    const model = process.env.GROQ_CHAT_MODEL || 'llama-3.3-70b-versatile';
+
+    try {
+      const groq = this._getGroqClient();
+      const completion = await groq.chat.completions.create({
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2,
+      });
+      const text = completion?.choices?.[0]?.message?.content?.trim();
+      if (text) return text;
+      throw new Error('Empty Groq answer');
+    } catch (groqErr) {
+      console.warn(`[AIService] Groq answer generation failed: ${groqErr.message}. Falling back to deterministic summary.`);
+      const top = safeResults[0];
+      return `Best match is ${top.contact_name} (${top.type}) on ${new Date(top.date).toLocaleDateString()}. ${top.summary || top.subject || 'Relevant interaction found.'}`;
     }
   }
 
@@ -161,7 +263,7 @@ Note: "${rawText}"`;
   }
 
   isConfigured() {
-    return !!(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
+    return !!(process.env.GROK_API_KEY || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
   }
 }
 

@@ -1,10 +1,11 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { LogOut, Home, Settings as SettingsIcon, Users, Clock, RefreshCcw } from 'lucide-react';
+import { LogOut, Home, Settings as SettingsIcon, Users, Clock, RefreshCcw, MessageCircle } from 'lucide-react';
 import Settings from './Settings';
 import Contacts from './Contacts';
 import BioView from './BioView';
+import Chatbot from './Chatbot';
 import ThemeToggle from './ThemeToggle';
 import NotificationsWidget from './NotificationsWidget';
 
@@ -20,6 +21,8 @@ export default function Dashboard({ session }) {
     ? 'settings' 
     : location.pathname.includes('/contacts') 
     ? 'contacts' 
+    : location.pathname.includes('/chatbot')
+    ? 'chatbot'
     : location.pathname.includes('/bio')
     ? 'bio'
     : 'home';
@@ -138,6 +141,13 @@ export default function Dashboard({ session }) {
             <div className="icon-wrapper"><SettingsIcon size={20} /></div>
             <span className="sidebar-text">Settings</span>
           </button>
+          <button
+            className={`nav-item ${activeTab === 'chatbot' ? 'active' : ''}`}
+            onClick={() => navigate('/chatbot')}
+          >
+            <div className="icon-wrapper"><MessageCircle size={20} /></div>
+            <span className="sidebar-text">Chatbot</span>
+          </button>
         </nav>
         
         <div className="sidebar-footer">
@@ -156,12 +166,14 @@ export default function Dashboard({ session }) {
       <main className="dashboard-main">
         <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h1>{activeTab === 'home' ? 'Dashboard' : activeTab === 'contacts' ? 'Contacts' : activeTab === 'bio' ? 'Contact Bio' : 'Settings'}</h1>
+            <h1>{activeTab === 'home' ? 'Dashboard' : activeTab === 'contacts' ? 'Contacts' : activeTab === 'chatbot' ? 'Chatbot' : activeTab === 'bio' ? 'Contact Bio' : 'Settings'}</h1>
             <p style={{ color: 'var(--text-secondary)' }}>
               {activeTab === 'home'
                 ? `Welcome back, ${session.user.user_metadata?.full_name || session.user.email.split('@')[0]}`
                 : activeTab === 'contacts'
                 ? 'Manage and view contacts from your linked accounts'
+                : activeTab === 'chatbot'
+                ? 'Ask questions in natural language across your interactions'
                 : activeTab === 'bio'
                 ? 'Timeline of interactions and relationship history'
                 : 'Manage your connected accounts'}
@@ -341,6 +353,8 @@ export default function Dashboard({ session }) {
           />
         ) : activeTab === 'bio' ? (
           <BioView session={session} identities={identities} />
+        ) : activeTab === 'chatbot' ? (
+          <Chatbot session={session} />
         ) : (
           <Settings 
             session={session} 

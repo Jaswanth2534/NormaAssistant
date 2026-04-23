@@ -7,6 +7,7 @@ import contactRouter from './routes/contacts.js'
 import providerRouter from './routes/providerRoutes.js'
 import interactionsRouter from './routes/interactions.js'
 import remindersRouter from './routes/reminders.js'
+import chatbotRouter from './routes/chatbot.js'
 import sql from './db.js'
 
 dotenv.config()
@@ -22,6 +23,7 @@ app.use('/api/contacts', contactRouter)
 app.use('/api/provider', providerRouter)
 app.use('/api/interactions', interactionsRouter)
 app.use('/api/reminders', remindersRouter)
+app.use('/api/chatbot', chatbotRouter)
 
 const PORT = process.env.PORT || 5000
 

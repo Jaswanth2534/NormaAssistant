@@ -81,6 +81,10 @@ function App() {
             element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
           />
           <Route 
+            path="/chatbot" 
+            element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
+          />
+          <Route 
             path="/dashboard/bio/:contactId" 
             element={session ? <Dashboard session={session} /> : <Navigate to="/" />} 
           />

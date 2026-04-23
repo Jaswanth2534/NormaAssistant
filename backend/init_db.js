@@ -17,6 +17,10 @@ async function initializeDB() {
           name TEXT,
           google_id TEXT UNIQUE,
           outlook_id TEXT UNIQUE,
+          google_token TEXT,
+          google_refresh_token TEXT,
+          outlook_token TEXT,
+          outlook_refresh_token TEXT,
           created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
@@ -47,14 +51,44 @@ async function initializeDB() {
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id UUID REFERENCES users(id) ON DELETE CASCADE,
           contact_id UUID REFERENCES contacts(id) ON DELETE CASCADE,
-          interaction_type TEXT NOT NULL, -- 'meeting', 'email', 'note', 'quick_log'
+          type TEXT NOT NULL DEFAULT 'note',
+          subject TEXT,
           content TEXT NOT NULL,
           date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          external_id TEXT,
+          thread_id TEXT,
+          ai_metadata JSONB,
+          ai_status TEXT DEFAULT 'raw',
+          tags TEXT[] DEFAULT '{}',
           embedding vector(1536), -- AI Embeddings column for Natural Language Search
           created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `
     console.log('✅ "interactions" table created');
+
+    // Keep schema backwards compatible if DB already exists with older columns
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS type TEXT DEFAULT 'note';`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS subject TEXT;`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS external_id TEXT;`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS thread_id TEXT;`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS ai_metadata JSONB;`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS ai_status TEXT DEFAULT 'raw';`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS tags TEXT[] DEFAULT '{}';`;
+    await sql`ALTER TABLE interactions ADD COLUMN IF NOT EXISTS embedding vector(1536);`;
+
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS interactions_external_unique_idx
+      ON interactions (user_id, contact_id, external_id)
+      WHERE external_id IS NOT NULL
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS interactions_tags_gin_idx ON interactions USING GIN(tags);`;
+    await sql`CREATE INDEX IF NOT EXISTS interactions_date_idx ON interactions(date DESC);`;
+    await sql`CREATE INDEX IF NOT EXISTS interactions_type_idx ON interactions(type);`;
+    await sql`
+      CREATE INDEX IF NOT EXISTS interactions_embedding_ivfflat_idx
+      ON interactions USING ivfflat (embedding vector_cosine_ops)
+      WITH (lists = 100)
+    `;
 
     // 5. Create Interaction Tags Table
     await sql`
