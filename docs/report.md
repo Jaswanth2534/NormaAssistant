@@ -278,3 +278,6 @@ A single provider guarantees that the style of the output will be the same. When
 *   **Akash**: Bio View dashboard, AI Enriched Interaction Timeline (Expert View), GitHub style activity heatmap.
 *   **Manoj**: Automated Reminders, Relationship Health Monitoring,Recent Interaction Feed.
 *   **Jaswanth**: RAG-based Chatbot assistant, Natural language querying.
+*   
+
+**Github Repo** : https://github.com/Nikhil8074/Norma-The-Assistant
